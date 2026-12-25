@@ -1,0 +1,17 @@
+# Локальные планы и настройки редактора
+.cursor/
+*.code-workspace
+
+# Telegram Serverless: токен и состояние CLI
+.tgcloud/
+
+# Секреты
+secrets.js
+.env
+.env.*
+!.env.example
+
+# Зависимости и кеш
+node_modules/
+__pycache__/
+.venv/
