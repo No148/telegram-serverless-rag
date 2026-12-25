@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разбор запроса</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="view" aria-live="polite"><p class="hint">Загружаю запрос…</p></section>
+  <details id="tools">
+    <summary>Проверки</summary>
+    <form id="open">
+      <label for="number">Открыть запрос по номеру</label>
+      <div class="row"><input id="number" type="number" inputmode="numeric" min="1" required><button>Открыть</button></div>
+    </form>
+    <form id="series">
+      <p class="label">Серия к контрольному endpoint</p>
+      <div class="row">
+        <label>Запросов <input id="count" type="number" inputmode="numeric" min="1" max="300" value="50" required></label>
+        <label>Одновременно <input id="parallel" type="number" inputmode="numeric" min="1" max="10" value="1" required></label>
+      </div>
+      <button>Запустить серию</button>
+    </form>
+    <p class="label">Пределы endpoint</p>
+    <div class="row"><button type="button" data-limit="time">Время</button><button type="button" data-limit="cpu">Процессор</button></div>
+    <p id="log" role="status"></p>
+  </details>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

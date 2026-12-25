@@ -1,0 +1,13 @@
+// Вызывает настоящий endpoint через run от имени владельца, постороннего или без пользователя.
+// Идентификатор владельца берётся из kv и наружу не выходит.
+import { kv } from 'sdk';
+import request from '../endpoints/request.js';
+import control from '../endpoints/control.js';
+import saveSeries from '../endpoints/saveSeries.js';
+
+const all = { request, control, saveSeries };
+export default async function ({ endpoint, input = {}, as = 'owner' }) {
+  const id = as === 'owner' ? await kv.get('owner') : as === 'stranger' ? 1 : null;
+  try { return { ok: true, result: await all[endpoint](input, { initData: id ? { user: { id } } : {} }) }; }
+  catch (e) { return { ok: false, name: e.name, description: e.message, code: e.parameters?.code }; }
+}

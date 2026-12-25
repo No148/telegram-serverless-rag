@@ -1,30 +1,39 @@
 // Итерация 0. Отвечает только владельцу, который привязал чат одноразовой ссылкой.
-import { api, kv, tasks } from 'sdk';
+// "/hang вопрос" изображает зависший сервис эмбеддингов, "/slow вопрос" зависшую генерацию.
+import { api, kv } from 'sdk';
 import { answer } from '../lib/answer.js';
-import { now } from '../lib/clock.js';
+import { pageUrl } from '../lib/requests.js';
 
-const RUN = 'r1';
+const RUN = 's6';
+const WEEK = { ttl: 604800 };
+
+async function once(key, code) { return code && code === (await kv.get(key)) && (await kv.delete(key)); }
 
 export default async function (message, ctx) {
-  const chatId = message.chat.id; const text = message.text ?? '';
-  // Сколько раз платформа доставила одно и то же сообщение, если обработчик упал
+  if (message.chat.type !== 'private') return;
+  const chatId = message.chat.id; const userId = message.from.id; const text = message.text ?? '';
+  // Считаем доставки одного и того же сообщения
   const delivery = await kv.incr(`upd:${ctx.update.update_id}`, 1, { ttl: 86400 });
-  if (text.startsWith('/start ')) {
-    const code = await kv.get('link');
-    if (!code || text.slice(7).trim() !== code) return;
-    await kv.delete('link'); await kv.set('owner', chatId);
-    await api.sendMessage({ chat_id: chatId, text: 'Чат привязан. Около двух минут идут замеры: сообщения будут появляться и исчезать, это нормально. Когда закончится, задайте любой вопрос.' });
-    let d = 1;
-    for (const part of [0, 1, 2, 3]) for (const hang of ['embedding', 'generation']) { await tasks.enqueue('hang_series', { runId: RUN, hang, part }, { delay: d }); d += 14; }
-    await tasks.enqueue('files', { runId: RUN, mb: 1 }, { delay: d }); await tasks.enqueue('files', { runId: RUN, mb: 10 }, { delay: d + 10 });
-    // Предел времени обработчика: пишем отметки, пока платформа не оборвёт
-    const t0 = await now();
-    for (;;) { const e = (await now()) - t0; if (e > 40000) break; if (e % 100 < 3) await kv.set(`lim:${RUN}:handler:${delivery}`, { elapsed: e }, { ttl: 604800 }); }
+  if (text.startsWith('/start guest_')) {
+    if (!(await once('guest', text.slice(13).trim()))) return;
+    const id = await kv.get('req-last');
+    await api.sendMessage({ chat_id: chatId, text: `Проверка доступа. Кнопка ведёт на чужой запрос №${id}, страница должна отказать.`, reply_markup: { inline_keyboard: [[{ text: 'Открыть чужой запрос', web_app: { url: pageUrl(id) } }]] } });
     return;
   }
-  if (chatId !== (await kv.get('owner')) || delivery > 1) return;
-  const n = await kv.incr('questions');
-  const key = `live:${RUN}:${n}`; const hang = n % 2 ? 'embedding' : 'generation';
-  await kv.set(key, { hang, stage: 'started' }, { ttl: 604800 }); // останется, если обработчик оборвут
-  await kv.set(key, { ...(await answer({ chatId, question: text, hang })), stage: 'finished' }, { ttl: 604800 });
+  if (text.startsWith('/start ')) {
+    if (!(await once('link', text.slice(7).trim()))) return;
+    await kv.set('owner', userId);
+    await api.sendMessage({ chat_id: chatId, text: 'Чат привязан. Задайте любой вопрос.' });
+    return;
+  }
+  if (userId !== (await kv.get('owner')) || delivery > 1) return;
+  if (!text || text === '/start') { await api.sendMessage({ chat_id: chatId, text: 'Напишите вопрос текстом, например: что делать с retry_after?' }); return; }
+
+  const [, command, rest] = text.match(/^\/(hang|slow)\s+([^]+)$/) ?? [];
+  const n = await kv.incr('questions'); const key = `live:${RUN}:${n}`;
+  const hang = command && { hang: 'embedding', slow: 'generation' }[command];
+  await kv.set(key, { hang, stage: 'started' }, WEEK); // останется, если обработчик оборвут
+  const r = await answer({ chatId, userId, question: rest ?? text, hang });
+  await kv.set(key, { ...r, stage: 'finished' }, WEEK);
+  await kv.set('req-last', r.requestId);
 }
