@@ -3,6 +3,7 @@
 import { api, kv } from 'sdk';
 import { answer } from '../lib/answer.js';
 import { pageUrl } from '../lib/requests.js';
+import bench from '../tasks/x7_query.js';
 
 const RUN = 's6';
 const WEEK = { ttl: 604800 };
@@ -28,6 +29,14 @@ export default async function (message, ctx) {
   }
   if (userId !== (await kv.get('owner')) || delivery > 1) return;
   if (!text || text === '/start') { await api.sendMessage({ chat_id: chatId, text: 'Напишите вопрос текстом, например: что делать с retry_after?' }); return; }
+
+  if (text === '/bench') { // шаг 7.1: тот же поиск внутри обработчика
+    const k = (await kv.incr('s7bench')) - 1;
+    const r = await bench({ cfg: ['f32', 1024, 'blk'], ver: 10, per: 10, n: k % 10 });
+    await kv.set(`s7:handler:${k}`, r, { ttl: 1209600 });
+    await api.sendMessage({ chat_id: chatId, text: `Замер ${k + 1}: 10 запросов, верных ${r.right}, самый долгий ${Math.max(...r.rows.map((x) => x[6]))} мс` });
+    return;
+  }
 
   const [, command, rest] = text.match(/^\/(hang|slow)\s+([^]+)$/) ?? [];
   const n = await kv.incr('questions'); const key = `live:${RUN}:${n}`;

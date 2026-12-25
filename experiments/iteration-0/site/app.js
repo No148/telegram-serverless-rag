@@ -37,33 +37,63 @@ async function busy(work) {
 }
 const quantile = (sorted, q) => sorted[Math.max(0, Math.ceil(sorted.length * q) - 1)];
 
-/** Группы по parallel запросов: следующая начинается, когда закончилась предыдущая. */
-async function series(name, input, count, parallel) {
+/** Серию нельзя потерять, поэтому сохранение повторяем с паузой. Сами замеры не повторяем никогда. */
+async function save(data) {
+  for (let n = 1; ; n++) {
+    try { return await call('saveSeries', data); }
+    catch (e) {
+      if (e.parameters?.code || n === 6) throw new Error(`Серия «${data.info.title}» не сохранилась: ${reason(e)}`);
+      await new Promise((r) => setTimeout(r, 1000 * Math.max(3, (e.parameters?.retry_after ?? 0) + 1)));
+    }
+  }
+}
+/** Группы по parallel запросов: следующая начинается, когда закончилась предыдущая.
+ *  Строка: [номер, начало, конец, начало и конец на платформе, ошибка, верный ли ответ, время частей, длина ответа]. */
+async function series({ name, title, input, count, parallel, from = 0 }, tick) {
   const zero = performance.now(); const at = () => Math.round((performance.now() - zero) * 10) / 10;
   const rows = []; let stop = '';
   const one = async (i) => {
-    const from = at();
-    try { const r = await call(name, input); return [i, from, at(), r.start, r.end]; }
+    const a = at();
+    try { const r = await call(name, { ...input, i }); return [i, a, at(), r.start, r.end, 0, r.right === false ? 0 : 1, r.parts ?? 0, JSON.stringify(r).length]; }
     catch (e) {
-      if (e.status === 429 || e.type === 'RATE_LIMITED') stop = 'Платформа ограничила частоту, серия остановлена.';
+      if (e.status === 429 || e.type === 'RATE_LIMITED') stop = 'Платформа ограничила частоту, замер остановлен.';
       if (e.parameters?.code) stop = e.message;
-      return [i, from, at(), null, null, `${e.status ?? ''} ${e.type ?? ''} ${e.message}`.slice(0, 120)];
+      return [i, a, at(), 0, 0, `${e.status ?? ''} ${e.type ?? ''} ${e.message}`.slice(0, 120), 0, 0];
     }
   };
-  for (let i = 0; i < count && !stop; i += parallel) {
-    rows.push(...await Promise.all(Array.from({ length: Math.min(parallel, count - i) }, (_, k) => one(i + k))));
-    $('log').textContent = `Выполнено ${rows.length} из ${count}. Не закрывайте страницу.`;
+  for (let k = 0; k < count && !stop; k += parallel) {
+    const group = await Promise.all(Array.from({ length: Math.min(parallel, count - k) }, (_, j) => one(from + k + j)));
+    rows.push(...group); tick(group.length);
   }
-  const ms = rows.filter((r) => !r[5]).map((r) => r[2] - r[1]).sort((a, b) => a - b);
-  const info = { endpoint: name, input, count, parallel, platform: app.platform, version: app.version, stop };
-  const text = `Ошибок: ${rows.length - ms.length} из ${rows.length}.` + (ms.length ? ` Половина ответов быстрее ${Math.round(quantile(ms, 0.5))} мс, 95 % быстрее ${Math.round(quantile(ms, 0.95))} мс, самый долгий ${Math.round(ms.at(-1))} мс.` : '');
-  $('log').textContent = `${stop} ${text} Сохраняю…`;
-  await call('saveSeries', { info, rows });
-  $('log').textContent = `${stop} ${text} Сохранено.`.trim();
+  const hidden = document.visibilityState !== 'visible';
+  const info = { name, title, input, count, parallel, from, platform: app.platform, version: app.version, stop, hidden, at: new Date().toISOString() };
+  await save({ info, rows });
+  const ms = rows.filter((r) => !r[5]).map((r) => r[2] - r[1]).sort((x, y) => x - y);
+  return { stop, line: `${title}: ошибок ${rows.length - ms.length} из ${rows.length}, неверных ${rows.filter((r) => !r[5] && !r[6]).length}` + (ms.length ? `, 95 % быстрее ${Math.round(quantile(ms, 0.95))} мс` : '') };
 }
+async function plan(list) {
+  const total = list.reduce((a, s) => a + s.count, 0); let done = 0; const lines = [];
+  const show = (tail) => { $('log').textContent = [...lines, tail].join('\n'); };
+  $('progress').hidden = false; $('bar').max = total; $('bar').value = 0; show('Замер идёт, не закрывайте страницу.');
+  for (const s of list) {
+    const r = await series(s, (n) => { done += n; $('bar').value = done; });
+    lines.push(r.line); if (r.stop) { show(r.stop); return; }
+    show('Замер идёт, не закрывайте страницу.');
+  }
+  show('Готово, результаты сохранены.');
+}
+const SIZE = 2400; // размер ответа контрольного endpoint, как у поиска
+const part = (p) => ['search', 'control'].flatMap((name) => [1, 5].map((parallel) => ({
+  name, parallel, count: 100, from: (p - 1) * 100, input: name === 'control' ? { size: SIZE } : {},
+  title: `${name === 'search' ? 'Поиск' : 'Пустой запрос'}, ${parallel === 1 ? 'по одному' : 'по пять'}`, part: p })));
+const extra = [
+  { name: 'search', parallel: 10, count: 100, input: {}, title: 'Поиск, по десять' },
+  { name: 'search', parallel: 1, count: 100, input: { ver: 10 }, title: 'Поиск по 1000 фрагментов' },
+];
 
 $('open').addEventListener('submit', (e) => { e.preventDefault(); open(Number($('number').value)); scrollTo(0, 0); });
-$('series').addEventListener('submit', (e) => { e.preventDefault(); busy(() => series('control', { size: 2000 }, Number($('count').value), Number($('parallel').value))); });
+document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => busy(() => plan(part(Number(b.dataset.part))))));
+$('extra').addEventListener('click', () => busy(() => plan(extra)));
 document.querySelectorAll('[data-limit]').forEach((b) => b.addEventListener('click', () => busy(async () => {
   $('log').textContent = 'Жду, пока платформа оборвёт запуск. Это займёт до 40 секунд.';
   const t = performance.now(); let end;

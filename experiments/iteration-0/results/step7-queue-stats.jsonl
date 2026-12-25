@@ -1,0 +1,3 @@
+{"at":"2026-12-25T14:53:55.534Z","cli":"0.3.0","via":"run","module":"tasks/q_stats","args":{"runId":"p1"},"i":0,"ok":true,"platformMs":8.755,"result":{"started":4,"p50":0.86,"p95":0.88,"max":0.88,"over5s":[]},"wallMs":1322}
+{"at":"2026-12-25T14:53:59.040Z","cli":"0.3.0","via":"run","module":"tasks/q_stats","args":{"runId":"p2"},"i":0,"ok":true,"platformMs":13.296,"result":{"started":160,"p50":0.54,"p95":0.86,"max":0.9,"over5s":[]},"wallMs":1404}
+{"at":"2026-12-25T14:54:02.619Z","cli":"0.3.0","via":"run","module":"tasks/q_stats","args":{"runId":"p3"},"i":0,"ok":true,"platformMs":8.833,"result":{"started":85,"p50":0.53,"p95":0.98,"max":0.99,"over5s":[]},"wallMs":1366}

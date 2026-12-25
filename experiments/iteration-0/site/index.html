@@ -16,17 +16,13 @@
       <label for="number">Открыть запрос по номеру</label>
       <div class="row"><input id="number" type="number" inputmode="numeric" min="1" required><button>Открыть</button></div>
     </form>
-    <form id="series">
-      <p class="label">Серия к контрольному endpoint</p>
-      <div class="row">
-        <label>Запросов <input id="count" type="number" inputmode="numeric" min="1" max="300" value="50" required></label>
-        <label>Одновременно <input id="parallel" type="number" inputmode="numeric" min="1" max="10" value="1" required></label>
-      </div>
-      <button>Запустить серию</button>
-    </form>
+    <p class="label">Замер поиска по 2000 фрагментов</p>
+    <div class="row"><button type="button" data-part="1">Часть 1</button><button type="button" data-part="2">Часть 2</button><button type="button" data-part="3">Часть 3</button></div>
+    <button type="button" id="extra">Дополнительный замер</button>
+    <div id="progress" hidden><progress id="bar" value="0" max="1" aria-label="Ход замера"></progress></div>
+    <p id="log" role="status"></p>
     <p class="label">Пределы endpoint</p>
     <div class="row"><button type="button" data-limit="time">Время</button><button type="button" data-limit="cpu">Процессор</button></div>
-    <p id="log" role="status"></p>
   </details>
 </main>
 <script src="app.js"></script>

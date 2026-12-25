@@ -3,9 +3,10 @@
 import { kv } from 'sdk';
 import request from '../endpoints/request.js';
 import control from '../endpoints/control.js';
+import search from '../endpoints/search.js';
 import saveSeries from '../endpoints/saveSeries.js';
 
-const all = { request, control, saveSeries };
+const all = { request, control, search, saveSeries };
 export default async function ({ endpoint, input = {}, as = 'owner' }) {
   const id = as === 'owner' ? await kv.get('owner') : as === 'stranger' ? 1 : null;
   try { return { ok: true, result: await all[endpoint](input, { initData: id ? { user: { id } } : {} }) }; }

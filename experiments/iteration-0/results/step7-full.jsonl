@@ -1,0 +1,10 @@
+{"at":"2026-12-25T14:37:59.494Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":false,"error":"fetch failed","wallMs":10822}
+{"at":"2026-12-25T14:38:10.540Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"action":"drop"},"i":0,"ok":true,"platformMs":8.507,"result":{},"wallMs":1197}
+{"at":"2026-12-25T14:38:17.752Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":false,"error":"fetch failed","wallMs":10808}
+{"at":"2026-12-25T14:38:28.796Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":true,"platformMs":519.852,"result":{"done":20,"rows":20,"ms":499},"wallMs":1929}
+{"at":"2026-12-25T14:38:30.953Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":true,"platformMs":516.065,"result":{"done":20,"rows":40,"ms":506},"wallMs":1849}
+{"at":"2026-12-25T14:38:33.014Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":true,"platformMs":526.633,"result":{"done":20,"rows":60,"ms":516},"wallMs":1933}
+{"at":"2026-12-25T14:38:35.177Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":true,"platformMs":495.686,"result":{"done":20,"rows":80,"ms":485},"wallMs":1656}
+{"at":"2026-12-25T14:38:37.040Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":false,"error":"fetch failed","wallMs":10814}
+{"at":"2026-12-25T14:38:48.106Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"count":20},"i":0,"ok":true,"platformMs":366.963,"result":{"done":13,"error":"Sqlite query failed (commit) [13] database or disk is full","rows":93,"ms":357},"wallMs":1742}
+{"at":"2026-12-25T14:38:50.057Z","cli":"0.3.0","via":"run","module":"tasks/x7_full","args":{"action":"drop"},"i":0,"ok":true,"platformMs":67.314,"result":{},"wallMs":1405}

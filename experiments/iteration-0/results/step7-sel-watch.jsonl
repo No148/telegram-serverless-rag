@@ -1,0 +1,1 @@
+{"at":"2026-12-25T14:21:28.280Z","cli":"0.3.0","via":"run","module":"tasks/step2_read","args":{"prefix":"s7at:"},"i":0,"ok":true,"platformMs":7.529,"result":{"entries":[["s7at:a",59]]},"wallMs":1184}

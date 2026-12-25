@@ -41,7 +41,9 @@ async function once(i) {
 
 let stop = false;
 for (let i = 0; i < Number(repeat) && !stop; i += Number(parallel)) {
-  const group = await Promise.all(Array.from({ length: Math.min(Number(parallel), Number(repeat) - i) }, (_, k) => once(i + k)));
+  // RETRY=1 повторяет вызов при обрыве связи. Только для заполнения: в замерах обрыв считается ошибкой
+  const attempt = async (k) => { let r = await once(k); for (let t = 0; process.env.RETRY && t < 3 && !r.ok && (!r.status || r.status === 504); t++) r = await once(k); return r; };
+  const group = await Promise.all(Array.from({ length: Math.min(Number(parallel), Number(repeat) - i) }, (_, k) => attempt(i + k)));
   for (const r of group) {
     console.log(JSON.stringify(r.ok ? { i: r.i, platformMs: r.platformMs, wallMs: r.wallMs, ...r.result } : r));
     if (r.type === 'RATE_LIMITED' || r.status === 429) stop = true;
