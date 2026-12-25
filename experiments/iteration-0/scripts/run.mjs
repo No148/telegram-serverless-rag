@@ -9,7 +9,8 @@ import { runFunction } from '../node_modules/@tgcloud/cli/src/api/endpoints.js';
 
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const [out, module, json = '{}', repeat = '1', parallel = '1'] = process.argv.slice(2);
-const args = JSON.parse(json);
+// '@путь' читает аргументы из файла
+const args = JSON.parse(json.startsWith('@') ? fs.readFileSync(json.slice(1), 'utf8') : json);
 if (Number(parallel) > 10) throw new Error('Больше 10 одновременных запусков план не разрешает');
 
 const cli = JSON.parse(fs.readFileSync('node_modules/@tgcloud/cli/package.json', 'utf8')).version;

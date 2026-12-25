@@ -1,0 +1,5 @@
+{"at":"2026-12-25T13:44:33.072Z","cli":"0.3.0","via":"run","module":"tasks/net","args":{"name":"badHost"},"i":0,"ok":true,"platformMs":24.031,"result":{"name":"badHost","error":"Error: fetch: request failed","ms":15},"wallMs":1174}
+{"at":"2026-12-25T13:44:33.042Z","cli":"0.3.0","via":"run","module":"tasks/net","args":{"name":"ok"},"i":0,"ok":true,"platformMs":260.584,"result":{"name":"ok","status":200,"keys":["slideshow"],"ms":253},"wallMs":1450}
+{"at":"2026-12-25T13:44:33.052Z","cli":"0.3.0","via":"run","module":"tasks/net","args":{"name":"notFound"},"i":0,"ok":true,"platformMs":267.823,"result":{"name":"notFound","status":404,"ok":false,"ms":259},"wallMs":1500}
+{"at":"2026-12-25T13:44:33.111Z","cli":"0.3.0","via":"run","module":"tasks/net","args":{"name":"deadline"},"i":0,"ok":true,"platformMs":2013.554,"result":{"name":"deadline","timeout":true,"polls":1408,"ms":2004},"wallMs":3208}
+{"at":"2026-12-25T13:44:33.084Z","cli":"0.3.0","via":"run","module":"tasks/net","args":{"name":"stream"},"i":0,"ok":true,"platformMs":2263.063,"result":{"name":"stream","status":200,"at":[[1,0],[1,500],[1,1000],[1,1500],[1,2000]],"ms":2256},"wallMs":3517}

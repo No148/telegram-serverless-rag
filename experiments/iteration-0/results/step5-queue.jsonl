@@ -1,0 +1,4 @@
+{"at":"2026-12-25T13:45:06.779Z","cli":"0.3.0","via":"run","module":"tasks/step5_start","args":{"plan":"slow","runId":"s1"},"i":0,"ok":true,"platformMs":22.725,"result":{"queued":5},"wallMs":1147}
+{"at":"2026-12-25T13:45:06.789Z","cli":"0.3.0","via":"run","module":"tasks/step5_start","args":{"plan":"embed","runId":"e1"},"i":0,"ok":true,"platformMs":17.035,"result":{"queued":3},"wallMs":1153}
+{"at":"2026-12-25T13:47:02.789Z","cli":"0.3.0","via":"run","module":"tasks/step5_start","args":{"plan":"long","runId":"s2"},"i":0,"ok":true,"platformMs":11.715,"result":{"queued":2},"wallMs":1199}
+{"at":"2026-12-25T13:59:25.290Z","cli":"0.3.0","via":"run","module":"tasks/step5_repeat","args":{"runId":"r2"},"i":0,"ok":true,"platformMs":43.14,"result":{"queued":10,"lastsSec":108},"wallMs":1197}

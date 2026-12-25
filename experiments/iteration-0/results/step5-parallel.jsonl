@@ -1,0 +1,4 @@
+{"at":"2026-12-25T14:01:55.826Z","cli":"0.3.0","via":"run","module":"tasks/parallel","args":{"count":3},"i":0,"ok":true,"platformMs":1339.19,"result":{"count":3,"done":["200:1330","200:1331","200:1331"]},"wallMs":2473}
+{"at":"2026-12-25T14:01:58.435Z","cli":"0.3.0","via":"run","module":"tasks/parallel","args":{"count":4},"i":0,"ok":false,"status":400,"type":"CODE_RUN_FAILED","error":"Script execution failed","parameters":{"time":3.1007006168365,"log":null},"wallMs":4284}
+{"at":"2026-12-25T14:02:02.848Z","cli":"0.3.0","via":"run","module":"tasks/parallel","args":{"count":5},"i":0,"ok":true,"platformMs":1313.679,"result":{"count":5,"done":["200:1303","200:1304","200:1306","200:1306","200:1307"]},"wallMs":2457}
+{"at":"2026-12-25T14:02:05.445Z","cli":"0.3.0","via":"run","module":"tasks/parallel","args":{"count":6},"i":0,"ok":true,"platformMs":2518.908,"result":{"count":6,"done":["200:1259","200:1260","200:1260","200:1261","200:1261","200:2511"]},"wallMs":3644}
