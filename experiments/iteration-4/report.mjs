@@ -36,6 +36,7 @@ export function report(questions, answers, grades) {
       row(`Решено в обоих прогонах, из ${ask}, возможно ${full}`, (x) => x.solved.length), row(`Верный отказ в обоих прогонах, из ${questions.length - ask}`, (x) => x.refusals.length),
       ...Object.entries(OUTCOMES).map(([k, t]) => row(`Попыток «${t}», из ${s.gptoss.attempts}`, (x) => x.outcomes[k])),
       row('Ложных отказов, попыток', (x) => x.falseRefusals), row('Вызов модели, мс, p50 / p95', (x) => `${x.p50} / ${x.p95}`),
+      row('Вместе с повторами и паузами, мс, p50 / p95 / наибольшее', (x) => `${x.total.p50} / ${x.total.p95} / ${x.total.max}`), row('Ответов с повторами', (x) => x.repeated),
       row('Нейронов на ответ, среднее / наибольшее', (x) => (x.neurons ? `${one(x.neurons.mean)} / ${one(x.neurons.max)}` : 'нет')),
       row('Нарушения формата', (x) => Object.entries(x.format).map(([k, n]) => `${k}: ${n}`).join(', ') || 'нет'),
     ]),

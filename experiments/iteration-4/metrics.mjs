@@ -58,6 +58,7 @@ export function summarize(attempts) {
     outcomes: Object.fromEntries(['solved', 'incomplete', 'unsupported', 'failed'].map((o) => [o, count((a) => a.outcome === o)])),
     falseRefusals: count((a) => a.answerable && a.full && a.refused), format,
     p50: quantile(judged.map((a) => a.row.ms), 0.5), p95: quantile(judged.map((a) => a.row.ms), 0.95),
+    total: { p50: quantile(judged.map((a) => a.row.totalMs), 0.5), p95: quantile(judged.map((a) => a.row.totalMs), 0.95), max: Math.max(...judged.map((a) => a.row.totalMs)) }, repeated: count((a) => a.row.tries > 1),
     neurons: neurons.length ? { mean: neurons.reduce((x, y) => x + y, 0) / neurons.length, max: Math.max(...neurons) } : null,
     byId: Object.fromEntries([...byId].map(([id, l]) => [id, l.map((a) => a.outcome)])),
   };

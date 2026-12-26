@@ -9,6 +9,7 @@ import { args, isMain, sha } from '../iteration-2/data.mjs';
 import { HERE, codeSha, filesFrom, load } from './context.mjs';
 import { RUNS } from './metrics.mjs';
 
+export const DAY_NEURONS = 9000; // из 10 000 бесплатных в сутки UTC. Платный расход не разрешён
 export const ANSWERS = path.join(HERE, 'local/answers.jsonl');
 const LIB = '../../bot/tgcloud/lib/'; const CODE = [`${LIB}context.js`, `${LIB}llm_request.js`, `${LIB}reply.js`, 'context.mjs', 'metrics.mjs', 'run.mjs'];
 const quota = (e) => /neurons|daily free allocation/i.test(e.message);
@@ -19,14 +20,16 @@ export const keyOf = (id, model, run) => sha(JSON.stringify([id, model, run])).s
 export const planOf = (items) => items.flatMap((item) => Object.keys(LLMS).flatMap((model) => Array.from({ length: RUNS }, (_, i) => ({ key: keyOf(item.question.id, model, i + 1), item, model, run: i + 1 })))).sort((a, b) => (a.key < b.key ? -1 : 1));
 export const headOf = (inputs) => ({ kind: 'answers', ...inputs, code: codeSha(CODE), system: sha(SYSTEM), params: { runs: RUNS, maxTokens: MAX_TOKENS, temperature: TEMPERATURE, models: Object.fromEntries(Object.entries(LLMS).map(([k, m]) => [k, { id: m.id, ...m.extra }])) } });
 
-/** До трёх попыток при временной ошибке, время считаем у последней. Исчерпанный лимит останавливает весь прогон. */
+/** До трёх попыток при временной ошибке. ms: последний вызов, totalMs: все вызовы и паузы между ними.
+ *  Исчерпанный лимит останавливает весь прогон. */
 export async function attempt(send, { item, model }, pause = 2000) {
   const messages = messagesFor(item.question.question, item.sources);
+  const start = performance.now();
   for (let tries = 1; ; tries++) {
-    const t = performance.now(); const spent = () => Math.round(performance.now() - t);
-    try { const r = await send(model, messages); return { tries, ms: spent(), ...parseCompletion(model, r.status, r.text) }; } catch (e) {
+    const t = performance.now(); const spent = () => { const end = performance.now(); return { ms: Math.round(end - t), totalMs: Math.round(end - start) }; };
+    try { const r = await send(model, messages); const time = spent(); return { tries, ...time, ...parseCompletion(model, r.status, r.text) }; } catch (e) {
       if (quota(e)) throw new Error(`исчерпан дневной лимит, продолжить после 00:00 UTC. ${e.message}`);
-      if (!transient(e) || tries === 3) return { tries, ms: spent(), error: String(e.message).slice(0, 200) };
+      if (!transient(e) || tries === 3) return { tries, ...spent(), error: String(e.message).slice(0, 200) };
       await new Promise((r) => setTimeout(r, pause * tries));
     }
   }
@@ -37,11 +40,15 @@ export async function runAll({ items, inputs, send, file = ANSWERS, pause, log =
   const [old, ...rows] = fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   if (JSON.stringify(old) !== JSON.stringify(head)) throw new Error('файл начат с другим кодом, инструкцией или данными');
   const done = new Set(rows.map((r) => r.key)); const plan = planOf(items); let n = done.size;
+  const day = () => new Date().toISOString().slice(0, 10);
   for (const p of plan) {
     if (done.has(p.key)) continue;
+    const used = rows.filter((r) => r.at.startsWith(day())).reduce((s, r) => s + (r.neurons ?? 0), 0);
+    if (used >= DAY_NEURONS) throw new Error(`за сутки израсходовано ${Math.round(used)} нейронов, продолжить после 00:00 UTC`);
     const r = await attempt(send, p, pause);
-    fs.appendFileSync(file, JSON.stringify({ key: p.key, id: p.item.question.id, model: p.model, run: p.run, at: new Date().toISOString(), sources: p.item.sources.map(({ n: num, section, covers }) => ({ n: num, section, covers })), ...r }) + '\n');
-    log({ done: ++n, of: plan.length, ms: r.ms, neurons: r.neurons, error: r.error });
+    const row = { key: p.key, id: p.item.question.id, model: p.model, run: p.run, at: new Date().toISOString(), sources: p.item.sources.map(({ n: num, section, covers }) => ({ n: num, section, covers })), ...r };
+    fs.appendFileSync(file, JSON.stringify(row) + '\n'); rows.push(row);
+    log({ done: ++n, of: plan.length, ms: r.ms, totalMs: r.totalMs, tries: r.tries, neurons: r.neurons, error: r.error });
   }
   return n;
 }

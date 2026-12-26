@@ -71,7 +71,7 @@ console.log('Запрос и разбор ответа: проверено');
 
 // Исход попытки
 const src = [{ n: 1, section: 'api:a', covers: [0] }, { n: 2, section: 'api:b', covers: [1] }, { n: 3, section: 'api:c', covers: [] }];
-const row = (text, more = {}) => ({ text, finish: 'stop', ms: 1000, neurons: 30, sources: src, ...more });
+const row = (text, more = {}) => ({ text, finish: 'stop', ms: 1000, totalMs: 1000, tries: 1, neurons: 30, sources: src, ...more });
 const grade = (facts, more = {}) => ({ facts, unsupported: false, refused: false, ...more });
 {
   const two = q('t', [fact('api:a', 0), fact('api:b', 0)]); const good = 'STATUS: answer\nA [1]. B [2].'; const is = (r, g, question = two) => judge(question, r, g).outcome;
@@ -95,7 +95,7 @@ const grade = (facts, more = {}) => ({ facts, unsupported: false, refused: false
 {
   const one = q('t', [fact('api:a', 0)]); const a = (g, more) => ({ question: one, full: true, row: row('STATUS: answer\nA [1].', more), grade: g });
   assert.deepEqual(summarize([a(grade([true])), a(grade([true]))]).solved, ['t']);
-  const s = summarize([a(grade([true]), { ms: 10 }), a(grade([false], { refused: true }), { ms: 20 })]); assert.deepEqual([s.solved, s.falseRefusals, s.p95, s.outcomes.incomplete], [[], 1, 20, 1]);
+  const s = summarize([a(grade([true]), { ms: 10 }), a(grade([false], { refused: true }), { ms: 20, totalMs: 5000, tries: 2 })]); assert.deepEqual([s.total, s.repeated], [{ p50: 1000, p95: 5000, max: 5000 }, 1]); assert.deepEqual([s.solved, s.falseRefusals, s.p95, s.outcomes.incomplete], [[], 1, 20, 1]);
   assert.throws(() => summarize([a(grade([true]))]), /попыток 1/);
   assert.deepEqual([quantile([3, 1, 2], 0.5), quantile(Array.from({ length: 52 }, (_, i) => i + 1), 0.95), quantile([5], 0.95)], [2, 50, 5]);
 }
@@ -126,6 +126,12 @@ console.log('Оценка и выбор: проверено');
   assert.throws(() => report(questions, answers, [...grades, grades[0]]), /повторяется/); assert.throws(() => report(questions, answers.slice(1), grades.filter((g) => g.key !== answers[0].key)), /попыток 3/);
   const p = { item: items[0], model: 'gptoss' }; const seq = (...list) => async () => { const x = list.shift(); if (x instanceof Error) throw x; return x; };
   assert.equal((await attempt(seq({ status: 500, text: '{}' }, new Error('сеть'), reply('x')), p, 0)).tries, 3); assert.equal((await attempt(seq({ status: 500, text: '{}' }, { status: 500, text: '{}' }, { status: 500, text: '{}' }), p, 0)).error.slice(0, 8), 'HTTP 500');
+  { const slow = await attempt(seq({ status: 500, text: '{}' }, reply('x')), p, 60); assert.ok(slow.totalMs >= 55 && slow.ms < 50, JSON.stringify(slow)); const one = await attempt(seq(reply('x')), p, 60); assert.ok(one.totalMs === one.ms || one.totalMs - one.ms === 1); }
+  // Дневной предел: вчерашний расход не считается, сегодняшний останавливает до вызова
+  for (const [at, stops] of [[new Date().toISOString(), true], ['2020-01-01T00:00:00.000Z', false]]) {
+    const f = `${file}.${stops}`; const [head, first] = fs.readFileSync(file, 'utf8').split('\n'); fs.writeFileSync(f, `${head}\n${JSON.stringify({ ...JSON.parse(first), at, neurons: 9000 })}\n`); let n = 0;
+    const go = runAll({ items, inputs, send: async () => { n++; return reply('x'); }, file: f }); if (stops) { await assert.rejects(go, /за сутки израсходовано 9000/); assert.equal(n, 0); } else { await go; assert.equal(n, 7); }
+  }
   assert.equal((await attempt(seq({ status: 400, text: '{}' }), p, 0)).tries, 1); assert.equal((await attempt(seq(Object.assign(new Error('нет ответа 30 с'), { timeout: true })), p, 0)).tries, 1);
 }
 assert.throws(() => guard('../iteration-1/local/holdout/holdout.jsonl'), /закрыта до итерации 6/);
