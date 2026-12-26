@@ -1,0 +1,58 @@
+// Тексты сообщений. Чистые функции. Каждая возвращает html и plain: второй отправляем, если Telegram не принял разметку.
+// Ссылки ставит только этот модуль, по номерам источников. Адреса из текста модели остаются некликабельными.
+import { segments } from './reply.js';
+
+const TEXT = {
+  ru: {
+    start: 'Задайте вопрос о Telegram Bot API по-русски или по-английски, и я отвечу по официальной документации со ссылками на разделы.\n\nСначала пришлю найденные разделы, через несколько секунд заменю их коротким ответом.\n\nВопрос уходит во внешний сервис Cloudflare Workers AI: там работают модели поиска и ответа. Не присылайте токены и личные данные. Модель может ошибиться, проверяйте ответ по ссылке.',
+    textOnly: 'Напишите вопрос текстом, например: что делать, если бот получил retry_after?',
+    tooLong: 'Вопрос слишком длинный. Сократите его до 1000 знаков.',
+    broken: 'Не получилось обработать вопрос. Попробуйте ещё раз.',
+    nothing: 'Ничего не нашлось. Добавьте имя метода или код ошибки, например retry_after или 429.',
+    noDense: 'Поиск по смыслу сейчас недоступен, искал только по словам.',
+    wait: 'Нашёл разделы, готовлю короткий ответ…',
+    failed: 'Подготовить ответ не удалось. Подходящие разделы:',
+    sources: 'Источники:', near: 'Ближайшие разделы:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:',
+  },
+  en: {
+    start: 'Ask a question about the Telegram Bot API in English or Russian, and I will answer from the official docs with links to the sections.\n\nFirst I send the sections I found, then replace them with a short answer in a few seconds.\n\nYour question goes to an external service, Cloudflare Workers AI, which runs the search and answer models. Do not send tokens or personal data. The model can be wrong, so check the answer against the link.',
+    textOnly: 'Send your question as text, for example: what should I do about retry_after?',
+    tooLong: 'The question is too long. Please keep it under 1000 characters.',
+    broken: 'Something went wrong with this question. Please try again.',
+    nothing: 'Nothing found. Add a method name or an error code, for example retry_after or 429.',
+    noDense: 'Search by meaning is unavailable right now, so I only matched words.',
+    wait: 'Found some sections, preparing a short answer…',
+    failed: 'I could not prepare an answer. Sections that may help:',
+    sources: 'Sources:', near: 'Closest sections:', unsourced: 'The model gave no source, so check the answer against these sections:',
+  },
+};
+const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const both = (text) => ({ html: escape(text), plain: text });
+const join = (...parts) => { const list = parts.filter(Boolean); return { html: list.map((p) => p.html).join('\n\n'), plain: list.map((p) => p.plain).join('\n\n') }; };
+
+/** sources: [{ n, title, url }]. */
+const listOf = (heading, sources) => ({
+  html: [escape(heading), ...sources.map((s) => `[${s.n}] <a href="${escape(s.url)}">${escape(s.title)}</a>`)].join('\n'),
+  plain: [heading, ...sources.map((s) => `[${s.n}] ${s.title}: ${s.url}`)].join('\n'),
+});
+
+/** Текст модели в HTML: код, жирный, пункты списка и ссылки на месте номеров источников. */
+export function markup(text, sources) {
+  const kept = []; const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  const code = (body) => keep(`<code>${escape(body)}</code>`);
+  const raw = segments(text.replaceAll('\u0000', '')).map((s) => (s.code ? code(s.text.replace(/^`+ ?| ?`+$/g, '')) : s.text
+    .replace(/(?:https?:\/\/|\bwww\.|\bt\.me\/)[^\s<>()[\]\u0000]+/gi, (url) => code(url))
+    .replace(/\[(\d+)\]/g, (whole, n) => { const s = sources.find((x) => x.n === Number(n)); return s ? keep(`<a href="${escape(s.url)}">[${n}]</a>`) : whole; }))).join('');
+  return escape(raw).replace(/^[ \t]*[*-] +/gm, '• ').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
+}
+
+export const say = (lang, key) => both(TEXT[lang][key]);
+/** Первое сообщение: разделы. queued: будет ли готовиться ответ. */
+export const found = (lang, sources, { semantic, queued }) => join(!semantic && both(TEXT[lang].noDense), listOf(TEXT[lang][queued ? 'wait' : 'failed'], sources));
+export const failed = (lang, sources, { semantic }) => found(lang, sources, { semantic, queued: false });
+/** reply: результат parseReply с непустым текстом. */
+export function answer(lang, reply, sources) {
+  const t = TEXT[lang]; const used = sources.filter((s) => reply.cited.includes(s.n));
+  const list = reply.status === 'none' ? listOf(t.near, sources) : used.length ? listOf(t.sources, used) : listOf(t.unsourced, sources);
+  return join({ html: markup(reply.text, sources), plain: reply.text }, list);
+}
