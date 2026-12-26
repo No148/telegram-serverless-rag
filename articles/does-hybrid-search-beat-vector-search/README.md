@@ -1,7 +1,5 @@
 # Does Hybrid Search Actually Beat Vector Search?
 
-> **Draft.** Everything except the merge results was written before the two lists were merged on any question. Blocks marked "To fill in" wait for the timing run.
-
 In the [first article](../hybrid-search-on-telegram-serverless/README.md) I checked that a Telegram bot can run hybrid search over the Bot API docs fast enough. I left one question open: would it find `sendMediaGroup` if someone asked how to send a few photos as one album?
 
 It does, and vector search alone is enough. For "I want to send five photos as a single grouped post instead of five messages. How?", the `sendMediaGroup` section came first by meaning. Keyword search put it fifth, below three FAQ answers and the section on sending files.
@@ -10,7 +8,7 @@ So does the bot need keyword search at all? It costs time on every request, and 
 
 Hybrid search got a right section into the first five for 15 questions, the same 15 that vector search found. In two of them it also pushed out a second section that the full answer needed.
 
-> **To fill in:** which method the bot will use for now.
+So for now the bot will use vector search alone, even though merging turned out to be cheap: about 11 ms per search at the median.
 
 ## 18 questions, 675 sections
 
@@ -109,21 +107,26 @@ That second question also shows how one number can mislead. MRR@10, which reward
 
 ## What it costs in time
 
-These numbers come from the test bot, with the real docs and vectors. Each column is 100 searches from a Telegram Desktop Mini App. The two search rows include [unusual waiting time](../../docs/benchmark.md) (in Russian), as in the first article.
+These numbers come from the test bot, with the real docs and vectors. Each column is 100 searches from a Telegram Desktop Mini App. The vector and hybrid rows include [unusual waiting time](../../docs/benchmark.md) (in Russian), as in the first article.
 
 | p95, ms | One at a time | Five at once |
 |---|---:|---:|
-| Turning the question into a vector | 590 | 513 |
-| Vector search with the vector ready | 42 | 52 |
-| Keyword search | 28 | 32 |
+| Turning the question into a vector | 457 | 459 |
+| Vector search, vector ready | 48 | 54 |
+| Hybrid search, vector ready | 60 | 67 |
+| What hybrid adds | 14 | 15 |
 
-The outside model takes most of the time. All 200 calls succeeded, and the slowest took 1,048 ms.
+Every request ran both searches and the merge one after another, and I timed each stage. So the vector and hybrid rows describe the same 100 requests, and a slow model call can't favor either one. The last row is keyword search, fetching its texts and merging. Its median was 11 ms in both runs. Percentiles don't add up, so it isn't the exact difference between the two rows above it.
 
-> **To fill in after the run on the platform:** the cost of hybrid search over vectors alone, measured inside the same requests, and whether it passed the 500 ms and 1% limits.
+Both methods passed the limits easily, with no errors in 200 searches. The outside model takes most of the time: with that call included, p95 was close to 500 ms for both. All 200 calls succeeded, and the slowest took 785 ms. In an earlier run the same day it was slower, with a p95 of 590 and 513 ms.
 
 ## What the bot will use
 
-> **To fill in:** the choice under the rule above and what would change it.
+Vector search, for now. Hybrid search had to find more questions than vectors alone, and it tied. Time didn't decide anything: 11 ms wouldn't have been a reason to skip it.
+
+Keyword search stays as a backup. When the outside model doesn't answer, there's no vector to search with, and a question with a method name in it can still get a useful result.
+
+I also wrote down some changes I didn't try: a different constant, giving vectors more weight, or taking fewer keyword results. With one question to gain, tuning them here would only have meant fitting `callback_data`.
 
 This is a choice for one bot, made on development questions. The 60 locked questions will get one run at the end, with all three methods and the same settings. I'd trust that test more, because those questions played no part in choosing the model or the settings. They're synthetic too, so it still won't show how the bot does with real users. The third article will cover it.
 
@@ -136,7 +139,7 @@ node fuse.mjs --dev ../iteration-1/data/dev.jsonl
 node report.mjs --dev ../iteration-1/data/dev.jsonl
 ```
 
-The repository has the [separate lists](../../experiments/iteration-2/results/dev), the [merged ones](../../experiments/iteration-3/results/dev/rrf.jsonl), the [timing data](../../experiments/iteration-2/results/stand-page.jsonl) and longer reports in Russian on [the two methods](../../experiments/iteration-2/README.md) and [merging](../../experiments/iteration-3/README.md).
+The repository has the [separate lists](../../experiments/iteration-2/results/dev), the [merged ones](../../experiments/iteration-3/results/dev/rrf.jsonl), the [timing data](../../experiments/iteration-3/results/stand-page.jsonl) and longer reports in Russian on [the two methods](../../experiments/iteration-2/README.md) and [merging](../../experiments/iteration-3/README.md).
 
 If you run hybrid search, how many of your questions does only the keyword half find?
 
