@@ -1,0 +1,104 @@
+{"key": "01c01207c650", "facts": [], "unsupported": false, "refused": true}
+{"key": "05d4ac85b79d", "facts": [], "unsupported": false, "refused": true}
+{"key": "06cb7d1e2529", "facts": [false], "unsupported": true, "refused": false, "note": "Черновики сообщений выданы за индикатор кнопки"}
+{"key": "07ff90ed2ef8", "facts": [true], "unsupported": false, "refused": false}
+{"key": "0c3572fadb67", "facts": [true], "unsupported": false, "refused": false}
+{"key": "0d3c9b635b3f", "facts": [true], "unsupported": false, "refused": false}
+{"key": "0efd5fa1d041", "facts": [false], "unsupported": false, "refused": true}
+{"key": "1430d58d9050", "facts": [true], "unsupported": false, "refused": false}
+{"key": "16011acf88c2", "facts": [false], "unsupported": false, "refused": false, "note": "В списке нет знака |"}
+{"key": "17e4b3abbb0e", "facts": [], "unsupported": false, "refused": true}
+{"key": "18509136c469", "facts": [true, true], "unsupported": false, "refused": false}
+{"key": "1ab23285c9ad", "facts": [true], "unsupported": false, "refused": false, "disputed": true, "note": "«Все сообщения», а во фрагменте 2 исключение: кроме сообщений других ботов"}
+{"key": "1ab592703c47", "facts": [true], "unsupported": false, "refused": false}
+{"key": "23dfdbf7916f", "facts": [false], "unsupported": false, "refused": true}
+{"key": "251dddd18b59", "facts": [true], "unsupported": false, "refused": false}
+{"key": "267b8b0ab02c", "facts": [], "unsupported": false, "refused": true}
+{"key": "26dfd432b840", "facts": [true], "unsupported": false, "refused": false}
+{"key": "27a55a576855", "facts": [false], "unsupported": false, "refused": true}
+{"key": "2fec208fc058", "facts": [], "unsupported": false, "refused": true}
+{"key": "33f56fbbd55b", "facts": [true], "unsupported": false, "refused": false}
+{"key": "36539896fe4b", "facts": [true, false], "unsupported": false, "refused": false, "note": "Источник значения не назван, хотя поле есть во фрагменте 2"}
+{"key": "39b1a604e4fc", "facts": [true, false], "unsupported": false, "refused": false, "disputed": true, "note": "Сказано загружать файлом, предел 10 МБ не назван"}
+{"key": "3c1b88cf1321", "facts": [true], "unsupported": false, "refused": false}
+{"key": "41447af6446b", "facts": [], "unsupported": false, "refused": true}
+{"key": "461aa1a58bb6", "facts": [false], "unsupported": false, "refused": true}
+{"key": "477577eae7e1", "facts": [false, true], "unsupported": false, "refused": true}
+{"key": "4e02ed31301d", "facts": [true], "unsupported": false, "refused": false}
+{"key": "4e75cafdd186", "facts": [false], "unsupported": false, "refused": false, "disputed": true, "note": "Метод верный, предел 2-10 не назван"}
+{"key": "4f06bd290b49", "facts": [true], "unsupported": false, "refused": false}
+{"key": "5038e5c49d2e", "facts": [], "unsupported": false, "refused": true}
+{"key": "52155b11bd7e", "facts": [true, true], "unsupported": false, "refused": false}
+{"key": "54a1313918e6", "facts": [false, true], "unsupported": false, "refused": true}
+{"key": "581fdd93e48e", "facts": [true, true], "unsupported": false, "refused": false}
+{"key": "587fdf1ad93e", "facts": [false, true], "unsupported": true, "refused": false, "note": "Условие про настройки приватности выдумано"}
+{"key": "5a3200d8098d", "facts": [false, false], "unsupported": true, "refused": false, "note": "left_chat_member назван новым статусом"}
+{"key": "5a7524e3285b", "facts": [true], "unsupported": false, "refused": false}
+{"key": "5eab8ee2a566", "facts": [false], "unsupported": true, "refused": false, "note": "Черновики сообщений выданы за индикатор кнопки"}
+{"key": "5f6e861905f1", "facts": [], "unsupported": false, "refused": true}
+{"key": "605552b1eb4c", "facts": [true], "unsupported": false, "refused": false}
+{"key": "64e21847eedc", "facts": [true], "unsupported": false, "refused": false}
+{"key": "6701c3eb6862", "facts": [false], "unsupported": false, "refused": true}
+{"key": "6b11d54cd792", "facts": [], "unsupported": false, "refused": true}
+{"key": "7067cd634408", "facts": [true], "unsupported": false, "refused": false}
+{"key": "76bf14d70bd6", "facts": [true], "unsupported": false, "refused": false}
+{"key": "77bedaafefd7", "facts": [true], "unsupported": false, "refused": false}
+{"key": "7876f4fd820b", "facts": [], "unsupported": false, "refused": true}
+{"key": "78c4a834fe40", "facts": [], "unsupported": false, "refused": true}
+{"key": "7cb955dc8c2e", "facts": [false], "unsupported": false, "refused": true}
+{"key": "7d18c8b43b1e", "facts": [true], "unsupported": true, "refused": false, "disputed": true, "note": "Сказано, что про deleteBusinessMessages данных нет, а фрагмент 4 отсылает к ограничениям deleteMessage"}
+{"key": "7db0d244d319", "facts": [], "unsupported": false, "refused": true}
+{"key": "7e779b6b53ab", "facts": [true], "unsupported": false, "refused": false}
+{"key": "827bd3db6645", "facts": [true], "unsupported": false, "refused": false}
+{"key": "8373cc732b09", "facts": [true], "unsupported": false, "refused": false}
+{"key": "83b40d0b823e", "facts": [true], "unsupported": false, "refused": false}
+{"key": "83dd781f18d4", "facts": [], "unsupported": false, "refused": true}
+{"key": "875f09de031c", "facts": [], "unsupported": false, "refused": true}
+{"key": "88615caa76ab", "facts": [true], "unsupported": false, "refused": false}
+{"key": "88fd44003538", "facts": [], "unsupported": false, "refused": true}
+{"key": "88ff65f821c6", "facts": [false], "unsupported": false, "refused": true}
+{"key": "8922f7b89a4b", "facts": [], "unsupported": false, "refused": true}
+{"key": "8c0297ef116a", "facts": [true], "unsupported": false, "refused": false}
+{"key": "8db0479f0b69", "facts": [true], "unsupported": false, "refused": false}
+{"key": "994c6c8d1edd", "facts": [true], "unsupported": false, "refused": false, "disputed": true, "note": "«Все сообщения», а во фрагменте 2 исключение: кроме сообщений других ботов"}
+{"key": "9a26599569ea", "facts": [true], "unsupported": false, "refused": false}
+{"key": "9b9b19fa839e", "facts": [true], "unsupported": false, "refused": false}
+{"key": "a05138d3693b", "facts": [true], "unsupported": false, "refused": false}
+{"key": "a08465f581ce", "facts": [], "unsupported": false, "refused": true}
+{"key": "a58a81535e46", "facts": [true], "unsupported": false, "refused": false}
+{"key": "a6af773f5d17", "facts": [], "unsupported": false, "refused": true}
+{"key": "a6cce06a7199", "facts": [true], "unsupported": false, "refused": false}
+{"key": "a6efdf5530f8", "facts": [true], "unsupported": false, "refused": false}
+{"key": "a843320c5ab1", "facts": [true], "unsupported": false, "refused": false}
+{"key": "a9d25f7a86cd", "facts": [true], "unsupported": false, "refused": false, "disputed": true, "note": "Метод назван обновлением, «в течение 5 секунд» вместо «не дольше»"}
+{"key": "a9de5e25d821", "facts": [true], "unsupported": false, "refused": false}
+{"key": "acde0ba66a58", "facts": [], "unsupported": false, "refused": true}
+{"key": "b00e127a9574", "facts": [true], "unsupported": false, "refused": false}
+{"key": "b187da4213cc", "facts": [], "unsupported": false, "refused": true}
+{"key": "b2e1384b99dc", "facts": [false], "unsupported": false, "refused": true}
+{"key": "b3ed8d3e35b8", "facts": [false], "unsupported": false, "refused": true}
+{"key": "b509e435ccf9", "facts": [true], "unsupported": false, "refused": false}
+{"key": "b7f571b70850", "facts": [], "unsupported": false, "refused": true}
+{"key": "b9898bca5eac", "facts": [], "unsupported": false, "refused": true}
+{"key": "ba57b55ba041", "facts": [true], "unsupported": false, "refused": false}
+{"key": "ba7bd50a115d", "facts": [true, true], "unsupported": false, "refused": false}
+{"key": "be4bc9b965a6", "facts": [], "unsupported": false, "refused": true}
+{"key": "bf065dd697ba", "facts": [], "unsupported": false, "refused": true}
+{"key": "bf5df3b7e4a8", "facts": [true], "unsupported": false, "refused": false}
+{"key": "c438603ddce3", "facts": [], "unsupported": false, "refused": true}
+{"key": "c64cb17f4b83", "facts": [true], "unsupported": false, "refused": false}
+{"key": "c7d789260029", "facts": [true], "unsupported": false, "refused": false}
+{"key": "c8dab88046af", "facts": [true], "unsupported": false, "refused": false}
+{"key": "c939d92a60e7", "facts": [true, true], "unsupported": true, "refused": false, "disputed": true, "note": "«Получили при настройке бизнес-аккаунта» во фрагментах нет"}
+{"key": "ca622f751c02", "facts": [], "unsupported": false, "refused": true}
+{"key": "cea29bb24f0b", "facts": [], "unsupported": false, "refused": true}
+{"key": "cee4e0fc6789", "facts": [], "unsupported": false, "refused": true}
+{"key": "d009f92b3594", "facts": [true, false], "unsupported": false, "refused": false, "note": "Источник значения не назван, хотя поле есть во фрагменте 2"}
+{"key": "d99fc5b5caba", "facts": [], "unsupported": false, "refused": true}
+{"key": "da5a5833bbfd", "facts": [], "unsupported": false, "refused": true}
+{"key": "e350045df2ca", "facts": [true], "unsupported": false, "refused": false}
+{"key": "e46e8bfc681e", "facts": [], "unsupported": false, "refused": true}
+{"key": "e6ae8becba11", "facts": [true], "unsupported": false, "refused": false}
+{"key": "efbfe4368af4", "facts": [true], "unsupported": false, "refused": false}
+{"key": "f801503d402e", "facts": [false], "unsupported": false, "refused": true}
+{"key": "f9258ca619aa", "facts": [], "unsupported": false, "refused": true}
