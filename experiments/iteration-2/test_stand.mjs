@@ -17,7 +17,9 @@ registerHooks({ resolve: (name, ctx, next) => (name.endsWith('/secrets.js') ? { 
 const R = '../iteration-0/tgcloud/';
 const { default: admin } = await import(`${R}tasks/r1_admin.js`); const { default: task } = await import(`${R}tasks/r1_ask.js`);
 const { default: realAsk } = await import(`${R}endpoints/realAsk.js`); const { default: realSearch } = await import(`${R}endpoints/realSearch.js`); const { default: versions } = await import(`${R}endpoints/realVersions.js`);
-const { ask } = await import(`${R}lib/ask.js`); const { PART } = await import(`${R}lib/real_vectors.js`);
+const { ask } = await import(`${R}lib/ask.js`); const { PART, decode } = await import(`${R}lib/real_vectors.js`);
+// На платформе нет этих функций, поэтому и здесь код стенда обходится без них
+for (const name of ['atob', 'btoa', 'Buffer', 'setTimeout']) if (Object.hasOwn(globalThis, name)) for (const f of ['lib/real_vectors.js', 'lib/ask.js', 'lib/sections.js', 'lib/embed_request.js', 'lib/real.js']) assert.ok(!new RegExp(`\\b${name}\\(|\\b${name}\\.`).test(fs.readFileSync(path.join(HERE, R, f), 'utf8')), `${f}: ${name}`);
 kv.set('owner', 7); const owner = { initData: { user: { id: 7 } } };
 const bytesOf = (v) => Buffer.from(v.buffer, v.byteOffset, v.byteLength); const clone = (x) => structuredClone(x);
 const one = (sql, ...p) => Object.values(sqlite.prepare(sql).get(...p))[0];
@@ -28,6 +30,9 @@ for (let k = 0; k < 200; k++) {
   const ranked = Array.from({ length: Math.floor(rnd() * 60) }, (_, i) => [i + 1, 1 - i / 100]); const ids = ranked.map(() => `api:s${Math.floor(rnd() * 25)}:0:h`);
   assert.deepEqual(toSections(ranked, (n) => standSection(ids[n - 1])), groupSections(ranked, (n) => sectionOf(ids[n - 1])).slice(0, 20).map((x) => [x.section, x.score, x.chunk]));
 }
+
+for (let k = 0; k < 300; k++) { const b = Buffer.from(Array.from({ length: k }, () => Math.floor(rnd() * 256))); assert.deepEqual(Buffer.from(decode(b.toString('base64'))), b); }
+for (const x of ['A', 'AAA', 'AA A', 'AA=A', 'AAAя']) assert.throws(() => decode(x), /base64/);
 
 // Вымышленный корпус: 600 фрагментов, три блока, последние блок и часть неполные
 const n = 600; const vec = (i) => normalize(Array.from({ length: DIM }, (_, k) => Math.sin(i * 1.7 + k * (1 + i / 50)) + (k === i ? 9 : 0)));

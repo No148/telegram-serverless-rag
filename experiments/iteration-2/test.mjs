@@ -10,6 +10,7 @@ import { HERE, guard, isMain, loadQuestions, sha } from './data.mjs';
 import { cacheFile, cached, callModel, loadCorpus, saveCorpus, vectorsFor, verifyOrder } from './embed.mjs';
 import { chooseModel, evidence, groupSections, overlap, placesOf, scoreQuestion, sectionOf, sectionsAt, summarize } from './metrics.mjs';
 import { parseRun, report } from './report.mjs';
+import { analyse, print } from './time_report.mjs';
 
 // Настоящий ключ в проверках не нужен и не читается
 registerHooks({ resolve: (name, ctx, next) => (name.endsWith('/secrets.js') ? { url: 'data:text/javascript,export const CLOUDFLARE_ACCOUNT_ID = "acc", CLOUDFLARE_API_TOKEN = "key";', format: 'module', shortCircuit: true } : next(name, ctx)) });
@@ -75,6 +76,16 @@ try {
   assert.throws(() => parseRun(text(head, rowsA.slice(1)), set), /набор вопросов/);
   const shown = report(set, { bm25: parseRun(text(head, rowsA), set) });
   assert.match(shown, /\| BM25 \| 2 \| 0,500 \| 2 \| 1 \| 1 \| 1 \|/); assert.match(shown, /\| q4 \| ru \| exact \| нет \|/);
+
+  // Время: состав слагаемых, прибавленное ожидание, тайм-аут, ошибка и упавший запрос. На странице на 100 мс дольше, чем на платформе
+  const line = (i, state, parts, late = 0) => [i, 0, parts[7] + 10 + 100 + late, 1000, 1000 + parts[7] + 10, 0, 1, parts, 5000, 3, state];
+  const good = [5, 200, 6, 7, 20, 4, 8, 250]; const cut = [5, 1500, 6, 7, 0, 0, 0, 1518];
+  const lines = Array.from({ length: 97 }, (_, i) => line(i, 'ok', good, i === 50 ? 40 : 0)).concat([line(97, 'timeout', cut), line(98, 'error', cut), [99, 0, 5, 0, 0, '500', 0, 0, 0, 0]]);
+  const [t] = analyse([{ info: { name: 'realAsk', title: 'Вопросы', parallel: 1, input: { saved: false }, stop: '', at: '' }, rows: lines }]);
+  assert.deepEqual(t.counts, { ok: 97, timeout: 1, error: 1, dense: 97 }); assert.deepEqual([t.tries, t.failed, t.wrong, t.ver], [100, 1, 0, 3]);
+  assert.deepEqual([t.times.BM25.length, t.times.BM25[0], t.times.BM25[50]], [99, 18, 58]); assert.equal(t.times.Dense[0], 237); assert.equal(t.times['Dense без эмбеддинга'][0], 37); assert.equal(t.times['Эмбеддинг, первый запрос с вопросом'].length, 20);
+  assert.deepEqual(t.times['Ответ при отказе модели'], [1518, 1518]); assert.match(t.notes[0], /100 вызовов без срока/); assert.match(print([t]), /тайм-аутов 1, ошибок 1/);
+  assert.throws(() => analyse([{ info: { name: 'realAsk', title: '', parallel: 1, input: {} }, rows: [line(0, 'ok', good), line(1, 'ok', good).with(9, 1)] }]), /разные версии/);
   console.log('Метрики и отчёт: проверены');
 
   // Тело запроса совпадает с образцом, локальный код и стенд отправляют одно и то же

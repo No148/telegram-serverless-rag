@@ -9,7 +9,19 @@ export const PART = 45000; // байт в части, в base64 ровно 60 00
 const ROW = DIM * 4; const T = table(CFG, 'r1');
 const refuse = (text) => { throw new Error(text); };
 export const shaBytes = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const decode = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+// atob на платформе нет, поэтому base64 разбираем сами. Лишние знаки и неполная четвёрка отклоняются
+const CODE = new Uint8Array(128).fill(255); [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].forEach((c, i) => { CODE[c.charCodeAt(0)] = i; });
+export function decode(text) {
+  const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0; const size = text.length - pad;
+  if (text.length % 4) refuse('неверный base64');
+  const out = new Uint8Array((text.length / 4) * 3 - pad); let at = 0; let bits = 0; let held = 0;
+  for (let i = 0; i < size; i++) {
+    const c = CODE[text.charCodeAt(i)] ?? 255; if (c === 255) refuse('неверный base64');
+    bits = ((bits << 6) | c) & 0xffffff; held += 6;
+    if (held >= 8) { held -= 8; out[at++] = (bits >> held) & 255; }
+  }
+  return out;
+}
 
 export async function setupVectors() {
   await db.run('CREATE TABLE IF NOT EXISTS r1_vectors (ver INTEGER PRIMARY KEY, model TEXT, field TEXT, n INTEGER, sha TEXT)');
