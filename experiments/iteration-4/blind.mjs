@@ -3,7 +3,7 @@
 // Пишет local/blind.jsonl. Оценки складываем в results/dev/grades.jsonl: { key, facts, unsupported, refused, note?, owner? }.
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseReply } from '../../bot/tgcloud/lib/reply.js';
+import { parseReply } from './reply.mjs';
 import { args, isMain } from '../iteration-2/data.mjs';
 import { HERE, filesFrom, load } from './context.mjs';
 import { needsGrade } from './metrics.mjs';

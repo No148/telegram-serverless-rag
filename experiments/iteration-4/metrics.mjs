@@ -1,6 +1,6 @@
 // Правила оценки ответов и выбора модели. Чистые функции без файлов и сети. После первого прогона не меняются.
 import { languageOf } from '../../bot/tgcloud/lib/llm_request.js';
-import { parseReply } from '../../bot/tgcloud/lib/reply.js';
+import { parseReply } from './reply.mjs';
 
 export const RUNS = 2;            // прогонов на модель
 export const LEAD = 2;            // на сколько вопросов больше должна решить gemma

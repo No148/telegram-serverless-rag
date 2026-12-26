@@ -1,11 +1,16 @@
-// Итерация 4. Разбор текста модели: статус и номера источников. Ссылок модель не пишет, их ставит бот по номерам.
+// Разбор текста модели: статус и номера источников. Ссылок модель не пишет, их ставит бот по номерам.
+// Прогон итерации 4 оценён прежней версией разбора, она лежит в experiments/iteration-4/reply.mjs.
 import { SECTIONS } from './context.js';
+import { SYSTEM } from './llm_request.js';
 
-const STATUS = /^[\s*_`]*STATUS\s*:\s*(answer|none)[\s*_`.]*(?:\n|$)/i;
+const STATUS = /^[\s*_`#]*STATUS\s*:[\s*_`]*([a-z]*)([^\n]*)(?:\n|$)/i;
 // Код в обратных кавычках не трогаем: `result[1]` это не ссылка на источник
 const CODE = /(?<!`)(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g;
 // [1], [1, 2] и вид 【1†source】, которым пользуется gpt-oss
-const CITE = /([ \t]*)(?:\[\s*([1-9]\d?(?:\s*,\s*[1-9]\d?)*)\s*\]|【\s*([1-9]\d?)[^】\n]*】)/g;
+const ONE = String.raw`(?:\[\s*([1-9]\d?(?:\s*,\s*[1-9]\d?)*)\s*\]|【\s*([1-9]\d?)[^】\n]*】)`;
+const CITE = new RegExp(String.raw`([ \t]*)${ONE}`, 'g');
+// Кавычки, внутри которых только номера: `[4]`, `[1][2]`, `[1], [2]`
+const ONLY_CITES = new RegExp(String.raw`^\s*${ONE}(?:[\s,;]*${ONE})*\s*$`);
 
 /** Делит текст на куски: { code: true, text } или { code: false, text }. */
 export function segments(text) {
@@ -14,17 +19,33 @@ export function segments(text) {
   if (at < text.length) out.push({ code: false, text: text.slice(at) });
   return out;
 }
+const inner = (code) => code.replace(/^`+|`+$/g, '');
+const words = (text) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+const RULE = words(SYSTEM.split('\n').find((line) => line.startsWith('1.')));
+
+/** Хвост строки статуса: повтор инструкции отбрасываем, начало ответа сохраняем.
+ *  Модели писали «STATUS: answer part» и «STATUS: answer if the excerpts answer the question at least in part». */
+function isEcho(tail) {
+  const t = words(tail);
+  return !t.trim() || RULE.includes(t) || /^ (if|or|because|since) .*\bexcerpts?\b/.test(t) || /^ partial(ly)? (answer )?$/.test(t);
+}
+function splitStatus(source) {
+  const head = source.match(STATUS); if (!head) return { status: null, body: source };
+  const word = head[1].toLowerCase(); const known = ['answer', 'none'].includes(word);
+  const tail = (known ? head[2] : head[1] + head[2]).replace(/^[*_`]+/, '').trim(); const rest = source.slice(head[0].length).trim();
+  return { status: known ? word : null, body: isEcho(tail) ? rest : `${tail.replace(/^[.,:;-]+\s*/, '')}\n${rest}`.trim() };
+}
 
 /** count: сколько источников было передано.
- *  Возвращает status (null, если строки статуса нет), текст с номерами вида [1][2], номера по порядку появления и отброшенные номера. */
+ *  Возвращает status (null, если статуса нет или он неизвестен), текст с номерами вида [1][2], номера по порядку появления и отброшенные номера. */
 export function parseReply(raw, count = SECTIONS) {
-  const source = String(raw ?? '').replaceAll('\r\n', '\n').trim(); const head = source.match(STATUS);
-  const body = head ? source.slice(head[0].length).trim() : source; const cited = []; const dropped = [];
+  const { status, body: found } = splitStatus(String(raw ?? '').replaceAll('\r\n', '\n').trim()); const cited = []; const dropped = [];
+  const body = segments(found).map((s) => (s.code && ONLY_CITES.test(inner(s.text)) ? inner(s.text) : s.text)).join('');
   const text = segments(body).map((s) => (s.code ? s.text : s.text.replace(CITE, (_, space, many, one) => {
     const good = [];
     for (const n of (many ?? one).split(',').map(Number)) (n >= 1 && n <= count ? good : dropped).push(n);
     for (const n of good) if (!cited.includes(n)) cited.push(n);
     return good.length ? space + good.map((n) => `[${n}]`).join('') : '';
   }))).join('').trim();
-  return { status: head ? head[1].toLowerCase() : null, text, cited, dropped, urls: /https?:\/\/|\bt\.me\//i.test(body) };
+  return { status, text, cited, dropped, urls: /https?:\/\/|\bt\.me\//i.test(body) };
 }

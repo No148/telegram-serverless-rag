@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WHOLE_LIMIT, buildContext, sectionUrl, size } from '../../bot/tgcloud/lib/context.js';
 import { LLMS, MAX_TOKENS, languageOf, llmRequest, messagesFor, parseCompletion } from '../../bot/tgcloud/lib/llm_request.js';
-import { parseReply } from '../../bot/tgcloud/lib/reply.js';
+import { parseReply } from './reply.mjs';
 import { guard } from '../iteration-2/data.mjs';
 import { blindRows } from './blind.mjs';
 import { bySection, prepare } from './context.mjs';
