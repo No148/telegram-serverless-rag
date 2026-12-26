@@ -26,13 +26,14 @@ Both are well within the 500 ms budget, so the first version of the bot will sea
 |---|---|
 | [`articles/`](articles/hybrid-search-on-telegram-serverless/README.md) | The article, in English |
 | [`experiments/iteration-0/`](experiments/iteration-0/README.md) | Benchmark code, raw results and report scripts |
+| [`experiments/iteration-1/`](experiments/iteration-1/README.md) | Scripts that build the search corpus from the Bot API docs and Bots FAQ, and 20 development questions. The README is in Russian |
 | [`docs/`](docs/) | Design docs and the full report, in Russian |
 
 The Russian docs cover the [planned bot](docs/overview.md), [search and how it will be evaluated](docs/search.md), the [platform](docs/platform.md), the [benchmark method](docs/benchmark.md) and the [full results](docs/benchmark-results.md).
 
 ## What's next
 
-The next step is to index the real docs and compare keyword, vector and hybrid search on real questions. The bot comes after that.
+The Bot API docs and Bots FAQ are now split into 902 chunks, and search over them stays within the same speed limit. The vectors in that test are still synthetic. The next step is to compare keyword, vector and hybrid search on a prepared set of questions. The bot comes after that.
 
 ## License
 

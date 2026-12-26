@@ -5,8 +5,10 @@ import request from '../endpoints/request.js';
 import control from '../endpoints/control.js';
 import search from '../endpoints/search.js';
 import saveSeries from '../endpoints/saveSeries.js';
+import realSearch from '../endpoints/realSearch.js';
+import realVersions from '../endpoints/realVersions.js';
 
-const all = { request, control, search, saveSeries };
+const all = { request, control, search, saveSeries, realSearch, realVersions };
 export default async function ({ endpoint, input = {}, as = 'owner' }) {
   const id = as === 'owner' ? await kv.get('owner') : as === 'stranger' ? 1 : null;
   try { return { ok: true, result: await all[endpoint](input, { initData: id ? { user: { id } } : {} }) }; }

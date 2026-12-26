@@ -48,17 +48,17 @@ async function save(data) {
   }
 }
 /** Группы по parallel запросов: следующая начинается, когда закончилась предыдущая.
- *  Строка: [номер, начало, конец, начало и конец на платформе, ошибка, верный ли ответ, время частей, длина ответа]. */
+ *  Строка: [номер, начало, конец, начало и конец на платформе, ошибка, верный ли ответ, время частей, длина ответа, версия корпуса]. */
 async function series({ name, title, input, count, parallel, from = 0 }, tick) {
   const zero = performance.now(); const at = () => Math.round((performance.now() - zero) * 10) / 10;
   const rows = []; let stop = '';
   const one = async (i) => {
     const a = at();
-    try { const r = await call(name, { ...input, i }); return [i, a, at(), r.start, r.end, 0, r.right === false ? 0 : 1, r.parts ?? 0, JSON.stringify(r).length]; }
+    try { const r = await call(name, { ...input, i }); return [i, a, at(), r.start, r.end, 0, r.right === false ? 0 : 1, r.parts ?? 0, JSON.stringify(r).length, r.ver ?? 0]; }
     catch (e) {
       if (e.status === 429 || e.type === 'RATE_LIMITED') stop = 'Платформа ограничила частоту, замер остановлен.';
       if (e.parameters?.code) stop = e.message;
-      return [i, a, at(), 0, 0, `${e.status ?? ''} ${e.type ?? ''} ${e.message}`.slice(0, 120), 0, 0];
+      return [i, a, at(), 0, 0, `${e.status ?? ''} ${e.type ?? ''} ${e.message}`.slice(0, 120), 0, 0, 0, 0];
     }
   };
   for (let k = 0; k < count && !stop; k += parallel) {
@@ -67,17 +67,19 @@ async function series({ name, title, input, count, parallel, from = 0 }, tick) {
   }
   const hidden = document.visibilityState !== 'visible';
   const info = { name, title, input, count, parallel, from, platform: app.platform, version: app.version, stop, hidden, at: new Date().toISOString() };
-  await save({ info, rows });
+  const { id } = await save({ info, rows });
   const ms = rows.filter((r) => !r[5]).map((r) => r[2] - r[1]).sort((x, y) => x - y);
-  return { stop, line: `${title}: ошибок ${rows.length - ms.length} из ${rows.length}, неверных ${rows.filter((r) => !r[5] && !r[6]).length}` + (ms.length ? `, 95 % быстрее ${Math.round(quantile(ms, 0.95))} мс` : '') };
+  const sizes = rows.filter((r) => !r[5]).map((r) => r[8]).sort((x, y) => x - y);
+  return { stop, id, bytes: quantile(sizes, 0.5), line: `${title}: ошибок ${rows.length - ms.length} из ${rows.length}, неверных ${rows.filter((r) => !r[5] && !r[6]).length}` + (ms.length ? `, 95 % быстрее ${Math.round(quantile(ms, 0.95))} мс` : '') };
 }
 async function plan(list) {
   const total = list.reduce((a, s) => a + s.count, 0); let done = 0; const lines = [];
   const show = (tail) => { $('log').textContent = [...lines, tail].join('\n'); };
   $('progress').hidden = false; $('bar').max = total; $('bar').value = 0; show('Замер идёт, не закрывайте страницу.');
   for (const s of list) {
-    const r = await series(s, (n) => { done += n; $('bar').value = done; });
-    lines.push(r.line); if (r.stop) { show(r.stop); return; }
+    const input = typeof s.input === 'function' ? s.input() : s.input;
+    const r = await series({ ...s, input }, (n) => { done += n; $('bar').value = done; });
+    s.after?.(r); lines.push(s.after ? `${r.line}, ${r.id}` : r.line); if (r.stop) { show(r.stop); return; }
     show('Замер идёт, не закрывайте страницу.');
   }
   show('Готово, результаты сохранены.');
@@ -91,9 +93,28 @@ const extra = [
   { name: 'search', parallel: 1, count: 100, input: { ver: 10 }, title: 'Поиск по 1000 фрагментов' },
 ];
 
+// Реальный корпус. Версию не передаём: endpoint сам читает активную. Размер контрольного ответа берём из ответов поиска.
+function realPlan() {
+  const seen = []; const size = () => ({ size: Math.max(0, Math.round(seen.reduce((a, b) => a + b, 0) / seen.length) - 60) }); // 60 — поля start, end, body
+  return ['realSearch', 'control'].flatMap((name) => [1, 5].map((parallel) => ({
+    name, parallel, count: 100, input: name === 'control' ? size : {},
+    after: (r) => { if (name === 'realSearch' && r.bytes) seen.push(r.bytes); },
+    title: `${name === 'control' ? 'Пустой запрос, реальный корпус' : 'Реальный корпус'}, ${parallel === 1 ? 'по одному' : 'по пять'}` })));
+}
+function showVersions({ active, versions }) {
+  $('ready').replaceChildren(...versions.filter((v) => v[4] === 'ready').map(([ver, corpus, n]) => {
+    const b = el('button', '', `${ver === active ? 'Активна' : 'Включить'} ${ver}: ${n} фрагментов, ${corpus}`); b.type = 'button';
+    b.addEventListener('click', () => busy(async () => { showVersions(await call('realVersions', { activate: ver })); $('log').textContent = `Активна версия ${ver}.`; }));
+    return b;
+  }));
+  $('log').textContent = active ? `Активна версия ${active}.` : 'Активная версия не выбрана.';
+}
+
 $('open').addEventListener('submit', (e) => { e.preventDefault(); open(Number($('number').value)); scrollTo(0, 0); });
 document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => busy(() => plan(part(Number(b.dataset.part))))));
 $('extra').addEventListener('click', () => busy(() => plan(extra)));
+$('versions').addEventListener('click', () => busy(async () => showVersions(await call('realVersions', {}))));
+$('real').addEventListener('click', () => busy(() => plan(realPlan())));
 document.querySelectorAll('[data-limit]').forEach((b) => b.addEventListener('click', () => busy(async () => {
   $('log').textContent = 'Жду, пока платформа оборвёт запуск. Это займёт до 40 секунд.';
   const t = performance.now(); let end;

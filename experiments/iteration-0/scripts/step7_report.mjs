@@ -33,7 +33,13 @@ if (mode === 'sel') {
   const all = [...entries].filter(([k]) => k.startsWith('series:')).map(([k, v]) => ({ k, ...v })).filter((s) => s.info.title && s.info.platform !== 'preview'); // без репетиций
   const wait = (r) => r[2] - r[1] - (r[4] - r[3]);
   const med = {}; for (const s of all) if (s.info.parallel === 1) (med[s.info.name + (s.info.input.ver ?? '')] ??= []).push(...s.rows.filter((r) => !r[5]).map(wait));
-  const groups = new Map(); for (const s of all) { const key = `${s.info.title}`; groups.set(key, [...(groups.get(key) ?? []), s]); }
+  // Поиск по реальному корпусу идёт по активной версии, поэтому в серии она должна быть одна и записана в каждой строке
+  for (const s of all) if (s.info.name === 'realSearch') {
+    const seen = [...new Set(s.rows.filter((r) => !r[5]).map((r) => r[9] || null))];
+    if (seen.length > 1) throw new Error(`${s.k}: в серии разные версии корпуса: ${seen.map((v) => v ?? 'не записана').join(', ')}`);
+    s.ver = seen[0] ?? null;
+  }
+  const groups = new Map(); for (const s of all) { const key = s.info.name === 'realSearch' ? `${s.info.title}, версия ${s.ver ?? 'не записана'}` : `${s.info.title}`; groups.set(key, [...(groups.get(key) ?? []), s]); }
   const line = (name, list) => {
     const rows = list.flatMap((s) => s.rows); const ok = rows.filter((r) => !r[5]); const s0 = list[0].info; const m = q(med[s0.name + (s0.input.ver ?? '')] ?? [0], .5);
     const exec = ok.map((r) => r[4] - r[3]); const adj = ok.map((r) => r[4] - r[3] + Math.max(0, wait(r) - m)); const wall = ok.map((r) => r[2] - r[1]);
