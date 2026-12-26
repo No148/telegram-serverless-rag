@@ -72,6 +72,12 @@ export function loadCorpus(root, model, count) {
   vectors.forEach((v, i) => { if (!(Math.abs(dot(v, v) - 1) < 1e-5)) throw new Error(`вектор ${i + 1} повреждён`); });
   return { info, vectors, data };
 }
+/** Всё, что нужно для загрузки на стенд: описание векторов, сами векторы, вопросы с векторами. */
+export function readVectorSet(model, corpus, count, dev, root = LOCAL) {
+  if (corpus !== CORPUS) throw new Error('векторы посчитаны для другой сборки');
+  const { info, data } = loadCorpus(root, model, count);
+  return [{ model, field: info.field, n: info.count, sha: info.sha256 }, data, loadQuestions(dev).questions.map((q, i) => [i + 1, q.id, q.question, toBytes(cached(root, model, 'query', q.question))])];
+}
 /** Берёт из каждой пачки один фрагмент, отправляет отдельно и ищет ближайший сохранённый вектор. */
 export async function verifyOrder({ model, texts, vectors, send, batch = MAX_TEXTS, pause }) {
   const rows = [];

@@ -9,7 +9,12 @@ export default async function ({ action, ver, step = 0, ...rest }) {
     case 'verify': return real.verify({ ver, ...rest });
     case 'text': return real.indexText(ver);
     case 'vectors': return real.indexVectors(ver, step);
-    case 'ready': return real.ready(ver);
+    case 'vpart': return real.vectorPart({ ver, ...rest });
+    case 'vstate': return real.vectorState(ver);
+    case 'vblock': return real.vectorBlock(ver, step);
+    case 'questions': return real.questions({ ver, ...rest });
+    case 'questionsSha': return real.questionsSha(ver);
+    case 'ready': return real.ready(ver, rest.vectors);
     case 'versions': await real.setup(); return real.versions();
     default: throw new Error(`неизвестное действие ${action}`);
   }

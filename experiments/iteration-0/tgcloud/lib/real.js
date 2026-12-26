@@ -1,11 +1,13 @@
 // Итерация 1. Реальный корпус рядом с искусственным: свои таблицы r1_*, своя активная версия.
 // Порядок для версии: begin → part… → check → сверка обратным чтением → verified → text, vec → ready → activate.
 // Тексты в журналы и ответы заполнения не попадают.
+// Итерация 2: у версии с настоящими векторами вместо vec идут vpart… → vblock…, а ready сверяет их SHA-256.
 import { db } from 'sdk';
 import { KEY, READS, addPostings, saveLists, buildVectors, bm25, readVectors, nearest, fuse, question, table } from './hybrid.js';
 import { tokenize } from './bm25.js';
 import { now } from './clock.js';
 import { QUERIES } from './real_queries.js';
+import { declare, dropParts, partsState, questionsHash, readBack, sameVectors, saveBlock, savePart, saveQuestions, setupVectors, vectorsOf } from './real_vectors.js';
 
 const SPACE = 'r1';
 export const CFG = ['f32', 1024, 'blk'];
@@ -20,6 +22,7 @@ export async function setup() {
   await db.run('CREATE TABLE IF NOT EXISTS r1_meta (ver INTEGER PRIMARY KEY, n INTEGER, total INTEGER)');
   await db.run('CREATE TABLE IF NOT EXISTS r1_active (id INTEGER PRIMARY KEY, ver INTEGER)');
   await db.run(`CREATE TABLE IF NOT EXISTS ${table(CFG, SPACE)} (id INTEGER PRIMARY KEY, v BLOB)`);
+  await setupVectors();
 }
 
 export const sha256 = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -34,10 +37,15 @@ async function expect(ver, ...allowed) {
 }
 const setStatus = (ver, status) => db.run('UPDATE r1_versions SET status = :s WHERE ver = :v', { ':v': ver, ':s': status });
 
-export async function begin({ ver, corpus, chunksSha, n, parts }) {
+/** vectors: { model, field, n, sha } для настоящих векторов. Вид версии записывается один раз, при создании. */
+export async function begin({ ver, corpus, chunksSha, n, parts, vectors = null }) {
   await setup();
   integer(ver, 'ver'); integer(n, 'n'); integer(parts, 'parts');
   if (n > 65535) refuse('номер фрагмента занимает 16 бит');
+  // Описание векторов пишем раньше версии: при обрыве она не останется похожей на искусственную
+  const [old] = await db.values('SELECT ver FROM r1_versions WHERE ver = :v', { ':v': ver });
+  if (!old && vectors) await declare(ver, vectors, n);
+  if (!sameVectors(await vectorsOf(ver), vectors)) refuse(`версия ${ver} создана с другими векторами`);
   await db.run("INSERT OR IGNORE INTO r1_versions VALUES (:v, :c, :s, :n, :p, 'loading')", { ':v': ver, ':c': corpus, ':s': chunksSha, ':n': n, ':p': parts });
   const v = await version(ver);
   if (v.corpus !== corpus || v.chunksSha !== chunksSha || v.n !== n || v.parts !== parts) refuse(`версия ${ver} уже занята другими данными`);
@@ -95,19 +103,33 @@ export async function indexText(ver) {
   await db.run('INSERT OR REPLACE INTO r1_meta VALUES (:v, :n, :t)', { ':v': ver, ':n': docs.length, ':t': total });
   return { rows: docs.length, expected: v.n, terms: post.size, tokens: total, kb: Math.round(bytes / 1024) };
 }
-/** Векторы детерминированные, как в итерации 0. Модели не вызываем. */
+/** Векторы детерминированные, как в итерации 0. Модели не вызываем. В версию с настоящими векторами не пишем. */
 export async function indexVectors(ver, n) {
-  const v = await expect(ver, 'verified'); const from = n * 1024 + 1; if (from > v.n) return { skip: true };
+  const v = await expect(ver, 'verified'); if (await vectorsOf(ver)) refuse(`версия ${ver}: нужны настоящие векторы, искусственные запрещены`); const from = n * 1024 + 1; if (from > v.n) return { skip: true };
   const to = Math.min(v.n, from + 1023);
   return { from, to, kb: Math.round((await buildVectors(ver, v.n, CFG, from, to, SPACE)) / 1024) };
 }
-export async function ready(ver) {
-  const v = await expect(ver, 'verified', 'ready');
+async function expectVectors(ver, ...allowed) {
+  const v = await expect(ver, ...allowed);
+  return (await vectorsOf(ver)) ? v : refuse(`версия ${ver}: векторы искусственные, загрузка запрещена`);
+}
+export const vectorPart = async ({ ver, ...part }) => savePart(ver, (await expectVectors(ver, 'verified')).n, part);
+export const vectorState = async (ver) => partsState(ver, (await expectVectors(ver, 'verified', 'ready')).n);
+export const vectorBlock = async (ver, step) => saveBlock(ver, (await expectVectors(ver, 'verified')).n, step);
+export async function questions({ ver, rows }) { await expectVectors(ver, 'verified', 'ready'); return saveQuestions(ver, rows); }
+export async function questionsSha(ver) { await expectVectors(ver, 'verified', 'ready'); return questionsHash(ver); }
+
+/** Для настоящих векторов нужно их описание: сверяем модель, число и хеш, прочитанный из рабочей таблицы. */
+export async function ready(ver, vectors = null) {
+  const v = await expect(ver, 'verified', 'ready'); const real = await vectorsOf(ver);
+  if (!sameVectors(real, vectors)) refuse(`версия ${ver}: ожидались другие векторы`);
   const [meta] = await db.values('SELECT n FROM r1_meta WHERE ver = :v', { ':v': ver });
   const [[bytes]] = await db.values(`SELECT sum(length(v)) FROM ${table(CFG, SPACE)} WHERE id >= ${ver * KEY} AND id < ${(ver + 1) * KEY}`);
   if (meta?.[0] !== v.n || bytes !== v.n * CFG[1] * 4) refuse(`версия ${ver}: индекс неполный`);
+  if (real && (await readBack(ver, v.n)).sha !== real.sha) refuse(`версия ${ver}: векторы в базе отличаются`);
   await setStatus(ver, 'ready');
-  return { ready: true, n: v.n, vectorBytes: bytes };
+  if (real) await dropParts(ver);
+  return { ready: true, n: v.n, vectorBytes: bytes, ...(real && { model: real.model, sha: real.sha }) };
 }
 export async function activate(ver) {
   const v = await expect(ver, 'ready'); const previous = await active();
@@ -115,14 +137,16 @@ export async function activate(ver) {
   return { ver, previous, n: v.n };
 }
 export async function versions() {
-  return { active: await active(), versions: await db.values('SELECT ver, substr(corpus, 1, 12), n, parts, status FROM r1_versions ORDER BY ver') };
+  return { active: await active(), versions: await db.values('SELECT s.ver, substr(s.corpus, 1, 12) AS corpus, s.n, s.parts, s.status, e.model FROM r1_versions s LEFT JOIN r1_vectors e ON e.ver = s.ver ORDER BY s.ver') };
 }
 
-/** Один гибридный запрос номер i. Без ver версию один раз читаем из r1_active. Этапы те же, что в hybrid.js. */
+/** Один гибридный запрос номер i в версии с искусственными векторами. Без ver версию один раз читаем из r1_active.
+ *  Этапы те же, что в hybrid.js. Для настоящих векторов есть ask.js. */
 export async function search({ i, ver, reads = READS }) {
   const t0 = await now();
-  const [m] = await db.values(`SELECT ver, n, total FROM r1_meta WHERE ver = ${ver ? integer(ver, 'ver') : '(SELECT ver FROM r1_active WHERE id = 1)'}`);
+  const [m] = await db.values(`SELECT ver, n, total, (SELECT model FROM r1_vectors e WHERE e.ver = r1_meta.ver) AS model FROM r1_meta WHERE ver = ${ver ? integer(ver, 'ver') : '(SELECT ver FROM r1_active WHERE id = 1)'}`);
   if (!m) refuse(ver ? `версии ${ver} нет` : 'активная версия не выбрана');
+  if (m[3]) refuse(`в версии ${m[0]} настоящие векторы, этот замер рассчитан на искусственные`);
   const v = m[0]; const meta = { n: m[1], total: m[2] };
   const q = question(v, meta.n, i, CFG[0], CFG[1]); const words = QUERIES[i % QUERIES.length];
   const t1 = await now(); const lex = await bm25(v, words, meta, SPACE);

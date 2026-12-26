@@ -48,13 +48,14 @@ async function save(data) {
   }
 }
 /** Группы по parallel запросов: следующая начинается, когда закончилась предыдущая.
- *  Строка: [номер, начало, конец, начало и конец на платформе, ошибка, верный ли ответ, время частей, длина ответа, версия корпуса]. */
+ *  Строка: [номер, начало, конец, начало и конец на платформе, ошибка, верный ли ответ, время частей, длина ответа, версия корпуса, эмбеддинг].
+ *  Последнее поле есть только у realAsk: ok, timeout, error или saved. */
 async function series({ name, title, input, count, parallel, from = 0 }, tick) {
   const zero = performance.now(); const at = () => Math.round((performance.now() - zero) * 10) / 10;
   const rows = []; let stop = '';
   const one = async (i) => {
     const a = at();
-    try { const r = await call(name, { ...input, i }); return [i, a, at(), r.start, r.end, 0, r.right === false ? 0 : 1, r.parts ?? 0, JSON.stringify(r).length, r.ver ?? 0]; }
+    try { const r = await call(name, { ...input, i }); return [i, a, at(), r.start, r.end, 0, r.right === false ? 0 : 1, r.parts ?? 0, JSON.stringify(r).length, r.ver ?? 0, ...(r.embed ? [r.embed] : [])]; }
     catch (e) {
       if (e.status === 429 || e.type === 'RATE_LIMITED') stop = 'Платформа ограничила частоту, замер остановлен.';
       if (e.parameters?.code) stop = e.message;
@@ -69,8 +70,9 @@ async function series({ name, title, input, count, parallel, from = 0 }, tick) {
   const info = { name, title, input, count, parallel, from, platform: app.platform, version: app.version, stop, hidden, at: new Date().toISOString() };
   const { id } = await save({ info, rows });
   const ms = rows.filter((r) => !r[5]).map((r) => r[2] - r[1]).sort((x, y) => x - y);
+  const failed = rows.filter((r) => r[10] === 'timeout' || r[10] === 'error').length;
   const sizes = rows.filter((r) => !r[5]).map((r) => r[8]).sort((x, y) => x - y);
-  return { stop, id, bytes: quantile(sizes, 0.5), line: `${title}: ошибок ${rows.length - ms.length} из ${rows.length}, неверных ${rows.filter((r) => !r[5] && !r[6]).length}` + (ms.length ? `, 95 % быстрее ${Math.round(quantile(ms, 0.95))} мс` : '') };
+  return { stop, id, bytes: quantile(sizes, 0.5), line: `${title}: ошибок ${rows.length - ms.length} из ${rows.length}, неверных ${rows.filter((r) => !r[5] && !r[6]).length}` + (name === 'realAsk' ? `, сбоев модели ${failed}` : '') + (ms.length ? `, 95 % быстрее ${Math.round(quantile(ms, 0.95))} мс` : '') };
 }
 async function plan(list) {
   const total = list.reduce((a, s) => a + s.count, 0); let done = 0; const lines = [];
@@ -101,9 +103,18 @@ function realPlan() {
     after: (r) => { if (name === 'realSearch' && r.bytes) seen.push(r.bytes); },
     title: `${name === 'control' ? 'Пустой запрос, реальный корпус' : 'Реальный корпус'}, ${parallel === 1 ? 'по одному' : 'по пять'}` })));
 }
+// Настоящие векторы: 20 вопросов по 5 раз. saved берёт сохранённые векторы вопросов и не вызывает модель.
+function askPlan(saved) {
+  const seen = []; const size = () => ({ size: Math.max(0, Math.round(seen.reduce((a, b) => a + b, 0) / seen.length) - 60) });
+  const kind = saved ? 'Сохранённые векторы' : 'Вопросы'; const names = saved ? ['realAsk'] : ['realAsk', 'control'];
+  return names.flatMap((name) => [1, 5].map((parallel) => ({
+    name, parallel, count: 100, input: name === 'control' ? size : { saved },
+    after: (r) => { if (name === 'realAsk' && r.bytes) seen.push(r.bytes); },
+    title: `${name === 'control' ? 'Пустой запрос, вопросы' : kind}, ${parallel === 1 ? 'по одному' : 'по пять'}` })));
+}
 function showVersions({ active, versions }) {
-  $('ready').replaceChildren(...versions.filter((v) => v[4] === 'ready').map(([ver, corpus, n]) => {
-    const b = el('button', '', `${ver === active ? 'Активна' : 'Включить'} ${ver}: ${n} фрагментов, ${corpus}`); b.type = 'button';
+  $('ready').replaceChildren(...versions.filter((v) => v[4] === 'ready').map(([ver, corpus, n, , , model]) => {
+    const b = el('button', '', `${ver === active ? 'Активна' : 'Включить'} ${ver}: ${n} фрагментов, ${corpus}, ${model ? `векторы ${model}` : 'искусственные векторы'}`); b.type = 'button';
     b.addEventListener('click', () => busy(async () => { showVersions(await call('realVersions', { activate: ver })); $('log').textContent = `Активна версия ${ver}.`; }));
     return b;
   }));
@@ -115,6 +126,8 @@ document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('clic
 $('extra').addEventListener('click', () => busy(() => plan(extra)));
 $('versions').addEventListener('click', () => busy(async () => showVersions(await call('realVersions', {}))));
 $('real').addEventListener('click', () => busy(() => plan(realPlan())));
+$('ask').addEventListener('click', () => busy(() => plan(askPlan(false))));
+$('askSaved').addEventListener('click', () => busy(() => plan(askPlan(true))));
 document.querySelectorAll('[data-limit]').forEach((b) => b.addEventListener('click', () => busy(async () => {
   $('log').textContent = 'Жду, пока платформа оборвёт запуск. Это займёт до 40 секунд.';
   const t = performance.now(); let end;
