@@ -70,9 +70,9 @@ The formula and the two sets of lists already limit what merging can do here.
 
 So hybrid search could reach 16 of 18 at most, against 15 for vectors. The best possible result was one extra question. What this set can really show is how many good results merging loses.
 
-All of this came from two saved lists. If you're about to add hybrid search, try it first: take the questions vector search misses and see where keyword search puts the right section. If it's missing there too, merging won't help.
+All of this came from two saved lists. If you're about to add hybrid search, try it first: take the questions vector search misses and look for the right section in both candidate lists, all 20 places of each. If neither list has it, merging can't help. If it's in both but below fifth place, merging might still lift it into the first five.
 
-I also fixed the [rule for choosing](../../experiments/iteration-3/README.md) (in Russian) before merging anything. Hybrid search becomes the bot's default only if it finds more than vectors alone, stays under 500 ms at p95 and fails in no more than 1% of searches. Otherwise the bot uses the simpler method.
+I also fixed the [rule for choosing](../../experiments/iteration-3/README.md) (in Russian) before merging anything. Hybrid search becomes the bot's default only if it finds more than vectors alone, stays under 500 ms at p95 and fails in no more than 1% of searches. The 500 ms cover the search itself, with the question's vector already computed, because both methods wait for the same model call. The time and error limits have to hold both one search at a time and five at once. Otherwise the bot uses the simpler method.
 
 ## What merging did
 
@@ -101,7 +101,7 @@ The outside model takes most of the time. All 200 calls succeeded, and the slowe
 
 > **To fill in:** the choice under the rule above and what would change it.
 
-This is a choice for one bot, made on development questions. The 60 locked questions will get one run at the end, with all three methods and the same settings. That's the test I'd trust more, and the third article will cover it.
+This is a choice for one bot, made on development questions. The 60 locked questions will get one run at the end, with all three methods and the same settings. I'd trust that test more, because those questions played no part in choosing the model or the settings. They're synthetic too, so it still won't show how the bot does with real users. The third article will cover it.
 
 You can recompute the quality tables from the saved lists, without a Telegram account or keys. The output is in Russian.
 
