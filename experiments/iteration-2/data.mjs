@@ -10,6 +10,7 @@ export const BUILD = path.join(HERE, '../iteration-1/local/builds', CORPUS);
 /** Разметка с вопросами. */
 export const LABELS = {
   '82b6456e8ad4e7061aa7de46e9711ce7b6100dc266efa1fe32926f56545d8658': 'dev',
+  '0b98f3f604cb3ea51ac6b646698c2b47857974e0a399410d3e9b2eb8a88527ec': 'dev-refusals', // итерация 4, шесть вопросов без ответа
 };
 /** Переводы: только id и текст вопроса, разметку берём из файла выше. */
 export const TRANSLATIONS = {

@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HERE, isMain } from './data.mjs';
 
-const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.max(0, Math.ceil(s.length * p) - 1)]; };
-const cells = (a) => (a.length ? [a.length, ...[0.5, 0.95, 1].map((p) => Math.round(q(a, p)))] : [0, '–', '–', '–']);
-const table = (head, rows) => [head, head.map((_, i) => (i ? '---:' : '---')), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
+export const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.max(0, Math.ceil(s.length * p) - 1)]; };
+export const cells = (a) => (a.length ? [a.length, ...[0.5, 0.95, 1].map((p) => Math.round(q(a, p)))] : [0, '–', '–', '–']);
+export const table = (head, rows) => [head, head.map((_, i) => (i ? '---:' : '---')), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n');
 const PREP = 0, EMBED = 1, BM25 = 2, LEX = 3, READ = 4, COS = 5, DENSE = 6, TOTAL = 7;
-const wait = (r) => r[2] - r[1] - (r[4] - r[3]);
+export const wait = (r) => r[2] - r[1] - (r[4] - r[3]);
 
 /** list: серии realAsk и control в виде { info, rows }. */
 export function analyse(list) {
@@ -33,6 +33,14 @@ export function analyse(list) {
     return { ...out, ver: versions[0], times, counts, notes };
   });
 }
+/** Серии с вопросами из сохранённого ответа tasks/step2_read, по времени. */
+export function loadSeries(file) {
+  const entries = new Map();
+  for (const l of fs.readFileSync(file, 'utf8').trim().split('\n')) for (const [k, v] of JSON.parse(l).result?.entries ?? []) entries.set(k, v);
+  const list = [...entries].filter(([k, v]) => k.startsWith('series:') && (v.info.name === 'realAsk' || /вопросы/i.test(v.info.title))).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v);
+  if (!list.length) throw new Error('серий с вопросами нет');
+  return list;
+}
 export function print(result) {
   const out = [];
   for (const s of result) {
@@ -45,8 +53,5 @@ export function print(result) {
 }
 
 if (isMain(import.meta.url)) {
-  const file = process.argv[2] ?? path.join(HERE, 'results/stand-page.jsonl'); const entries = new Map();
-  for (const l of fs.readFileSync(file, 'utf8').trim().split('\n')) for (const [k, v] of JSON.parse(l).result?.entries ?? []) entries.set(k, v);
-  const list = [...entries].filter(([k, v]) => k.startsWith('series:') && (v.info.name === 'realAsk' || /вопросы/i.test(v.info.title))).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v);
-  if (!list.length) throw new Error('серий с вопросами нет'); process.stdout.write(print(analyse(list)));
+  const list = loadSeries(process.argv[2] ?? path.join(HERE, 'results/stand-page.jsonl')); process.stdout.write(print(analyse(list)));
 }

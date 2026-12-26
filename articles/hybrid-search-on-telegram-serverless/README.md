@@ -58,7 +58,7 @@ A search goes through six stages:
 5. **Merge (RRF).** Reciprocal rank fusion gives a chunk `1 / (60 + rank)` for its place in each list and adds the two up. Third place in both lists scores 0.0317. First place in only one scores 0.0164.
 6. **Fetch texts.** Load the five best chunks.
 
-Here is stage 3, simplified from [`readVectors`](../../experiments/iteration-0/tgcloud/lib/hybrid.js#L104-L111):
+Here is stage 3, simplified from [`readVectors`](../../experiments/iteration-0/tgcloud/lib/hybrid.js#L116-L123):
 
 ```js
 async function readBlocks(version, chunks) {

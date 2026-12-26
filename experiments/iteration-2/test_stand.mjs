@@ -100,7 +100,7 @@ await assert.rejects(realAsk({ i: 0, ver: 6 }, owner), code('NO_VERSION'));
 const shown = await versions({ activate: 3 }, owner); assert.deepEqual(shown.versions.map((v) => [v[0], v[5]]), [[1, null], [3, 'bge'], [5, 'bge']]); await assert.rejects(realSearch({ i: 0 }, owner), code('WRONG_KIND'));
 for (let i = 0; i < 40; i++) {
   const k = i % 20; const r = await realAsk({ i, saved: true }, owner);
-  assert.deepEqual([r.ver, r.model, r.embed, r.right, r.dense[0][2], r.bm25[0][2]], [3, 'bge', 'saved', true, k * 30 + 1, k * 30 + 1]); assert.equal(r.texts.dense[0], chunks[k * 30].text); assert.equal(r.parts.length, 8);
+  assert.deepEqual([r.ver, r.model, r.embed, r.right, r.dense[0][2], r.bm25[0][2]], [3, 'bge', 'saved', true, k * 30 + 1, k * 30 + 1]); assert.equal(r.texts.dense[0], chunks[k * 30].text); assert.equal(r.parts.length, 9);
 }
 let body; state.fetch = async (url, options) => { body = options.body; return reply(vec(30))(); };
 const live = await realAsk({ i: 1 }, owner); assert.equal(live.embed, 'ok'); assert.equal(body, '{"text":["find word30 photo"]}');
