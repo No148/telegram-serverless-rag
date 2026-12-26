@@ -15,7 +15,7 @@ The benchmark searched 2,000 synthetic chunks, about twice what the real docs sh
 | One at a time | 300 | 71 ms |
 | 60 batches of five | 300 | 118 ms |
 
-Both are well within the 500 ms budget, so the first version of the bot will search inside Telegram. Turning a question into a vector will take a call to an outside model, and that time isn't included here.
+Both are well within the 500 ms budget, so the first version of the bot will search inside Telegram. Turning a question into a vector takes a call to an outside model, and that time isn't included here. In a later run on the real docs that call took up to 590 ms at the 95th percentile, and the vector search itself 52 ms.
 
 - **[Read the article](articles/hybrid-search-on-telegram-serverless/README.md)** for where the time goes, what happens at 20,000 chunks and how to replace the index while serving queries.
 - **[Recompute the numbers](experiments/iteration-0/README.md)** from the saved data. You need Git and Node.js, but no Telegram account or keys.
