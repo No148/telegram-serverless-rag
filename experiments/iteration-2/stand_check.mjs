@@ -26,16 +26,20 @@ export function compare(set, model, rows, eps = 1e-9) {
   return out;
 }
 
-if (isMain(import.meta.url)) {
-  const a = args(); const [ver, mode] = a._; if (!(Number(ver) > 0) || !['saved', 'live'].includes(mode)) throw new Error('нужны номер версии и saved или live');
-  const set = loadQuestions(a.dev); const stand = path.join(HERE, '../iteration-0');
+/** Возвращает call(имя модуля, аргументы): запускает локальный код на платформе тем же вызовом, что `tgcloud run`. */
+export async function connect() {
+  const stand = path.join(HERE, '../iteration-0');
   const { resolveToken } = await import('../iteration-0/node_modules/@tgcloud/cli/src/core/credentials.js'); const { runFunction } = await import('../iteration-0/node_modules/@tgcloud/cli/src/api/endpoints.js');
   const sources = {}; const root = path.join(stand, 'tgcloud');
   for (const e of fs.readdirSync(root, { withFileTypes: true, recursive: true })) if (e.isFile() && e.name.endsWith('.js')) { const p = path.join(e.parentPath, e.name); sources[path.relative(root, p).replaceAll('\\', '/').replace(/\.js$/, '')] = fs.readFileSync(p, 'utf8'); }
-  process.chdir(stand); const token = await resolveToken(); const rows = [];
-  for (let num = 1; num <= set.questions.length; num++) {
-    const { result } = await runFunction(token, 'tasks/r1_ask', sources, { ver: Number(ver), num, saved: mode === 'saved' }); rows.push({ num, id: set.questions[num - 1].id, ...result });
-  }
+  process.chdir(stand); const token = await resolveToken();
+  return async (name, input) => (await runFunction(token, name, sources, input)).result;
+}
+
+if (isMain(import.meta.url)) {
+  const a = args(); const [ver, mode] = a._; if (!(Number(ver) > 0) || !['saved', 'live'].includes(mode)) throw new Error('нужны номер версии и saved или live');
+  const set = loadQuestions(a.dev); const call = await connect(); const rows = [];
+  for (let num = 1; num <= set.questions.length; num++) rows.push({ num, id: set.questions[num - 1].id, ...(await call('tasks/r1_ask', { ver: Number(ver), num, saved: mode === 'saved' })) });
   const c = compare(set, a.model ?? 'bge', rows); const head = { kind: 'stand', mode, at: new Date().toISOString(), ver: Number(ver), labels: set.labelsSha, same: c.same, same5: c.same5 };
   fs.writeFileSync(path.join(HERE, 'results', `stand-${mode}.jsonl`), [head, ...rows].map((r) => JSON.stringify(r) + '\n').join(''));
   console.log(JSON.stringify({ ...head, embed: rows.map((r) => r.embed).filter((x, i, l) => l.indexOf(x) === i), wrong: rows.filter((r) => !r.right).map((r) => r.id), hits: c.hits }));
