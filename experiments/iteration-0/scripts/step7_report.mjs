@@ -13,6 +13,16 @@ if (mode === 'runs') { // ответы tasks/x7_query, запущенной че
   process.exit();
 }
 if (mode === 'sel') {
+  // Optional CLI reruns replace failed or absent task parts, never successful parts.
+  if (process.argv[4]) {
+    for (const line of fs.readFileSync(process.argv[4], 'utf8').trim().split('\n')) {
+      const { ok, args, result } = JSON.parse(line);
+      if (!ok) continue;
+      const key = `s7:a:${args.ver}-${args.cfg.join('-')}:${args.part}`;
+      if (entries.get(key)?.rows) throw new Error(`Duplicate part: ${key}`);
+      entries.set(key, result);
+    }
+  }
   const by = new Map();
   for (const [k, v] of entries) { const m = k.match(/^s7:\w+:(.+):(\d+)$/); if (!m || k.startsWith('s7:handler')) continue; let g = by.get(m[1]); if (!g) by.set(m[1], (g = { rows: [], cold: [], right: 0, hash: [], errors: 0 })); if (v.error) { g.errors++; console.log(k, v.error); continue; } g.rows.push(...v.rows); g.cold.push(v.rows[0]); g.right += v.right; g.hash[m[2]] = v.hash; }
   const same = new Map();
@@ -30,7 +40,7 @@ if (mode === 'sel') {
     // Группа пересекалась, если на платформе хотя бы два запуска шли одновременно; полная, если все сразу
     let some = 0, full = 0, n = 0; const P = s0.parallel;
     if (P > 1) for (const s of list) for (let i = 0; i < s.rows.length; i += P) { const g = s.rows.slice(i, i + P).filter((r) => !r[5]).sort((a, b) => a[3] - b[3]); n++; if (g.some((r, j) => j && r[3] < g[j - 1][4])) some++; if (Math.max(...g.map((r) => r[3])) < Math.min(...g.map((r) => r[4]))) full++; }
-    console.log(`${name}: ${rows.length}, ошибок ${rows.length - ok.length}, неверных ${ok.filter((r) => !r[6]).length} | с ожиданием p50/p95/max ${[.5, .95, 1].map((p) => Math.round(q(adj, p))).join('/')} | на платформе ${[.5, .95, 1].map((p) => q(exec, p)).join('/')} | на странице ${[.5, .95, 1].map((p) => Math.round(q(wall, p))).join('/')}` + (ok[0]?.[7] ? ` | части p95 ${PARTS.map((t, i) => `${t} ${q(ok.map((r) => r[7][i]), .95)}`).join(', ')}` : '') + (n ? ` | групп с пересечением ${some} из ${n}, все сразу ${full}` : ''));
+    console.log(`${name}: ${rows.length}, ошибок ${rows.length - ok.length}, неверных ${ok.filter((r) => !r[6]).length} | с ожиданием p50/p95/max ${[.5, .95, 1].map((p) => Math.round(q(adj, p))).join('/')} | на платформе ${[.5, .95, 1].map((p) => q(exec, p)).join('/')} | на странице ${[.5, .95, 1].map((p) => Math.round(q(wall, p))).join('/')}` + (ok[0]?.[7] ? ` | чтение p50 ${q(ok.map((r) => r[7][2]), .5)} | части p95 ${PARTS.map((t, i) => `${t} ${q(ok.map((r) => r[7][i]), .95)}`).join(', ')}` : '') + (n ? ` | групп с пересечением ${some} из ${n}, все сразу ${full}` : ''));
     for (const r of rows.filter((x) => x[5]).slice(0, 5)) console.log('   ошибка', r[0], r[5]);
   };
   for (const [name, list] of groups) { line(name, list); if (list.length > 1) for (const s of list) line(`   ${s.info.at} с ${s.info.from}`, [s]); }
