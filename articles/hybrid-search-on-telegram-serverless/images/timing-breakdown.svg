@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 476" width="560" height="476" role="img" aria-labelledby="title desc" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="17" fill="#191919">
+<title id="title">p95 time of each search stage, in milliseconds</title>
+<desc id="desc">Setup: 7 with one search at a time, 13 with five at once. BM25: 8 with one search at a time, 16 with five at once. Read vectors: 40 with one search at a time, 88 with five at once. Score vectors: 6 with one search at a time, 6 with five at once. Merge (RRF): 2 with one search at a time, 2 with five at once. Fetch texts: 5 with one search at a time, 14 with five at once.</desc>
+<rect x=".5" y=".5" width="559" height="475" rx="10" fill="#fff" stroke="#dcdcdc"/>
+<text x="24" y="40" font-size="20" font-weight="600">p95 time of each search stage, ms</text>
+<text x="24" y="65" font-size="16" fill="#595959">2,000 chunks, 300 searches per workload</text>
+<rect x="24" y="84" width="14" height="14" rx="3" fill="#6aabf1"/><text x="46" y="97" font-size="16">One search at a time</text>
+<rect x="224" y="84" width="14" height="14" rx="3" fill="#0f4a96"/><text x="246" y="97" font-size="16">Five at once</text>
+<path stroke="#c8c8c8" d="M163.5 118v308"/>
+<text x="24" y="148">Setup</text>
+<path fill="#6aabf1" d="M164 124h22.9a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="197.9" y="138" font-size="16">7</text>
+<path fill="#0f4a96" d="M164 143h45.9a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="220.9" y="157" font-size="16">13</text>
+<text x="24" y="200">BM25</text>
+<path fill="#6aabf1" d="M164 176h26.7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="201.7" y="190" font-size="16">8</text>
+<path fill="#0f4a96" d="M164 195h57.5a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="232.5" y="209" font-size="16">16</text>
+<text x="24" y="252">Read vectors</text>
+<path fill="#6aabf1" d="M164 228h149.6a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="324.6" y="242" font-size="16">40</text>
+<path fill="#0f4a96" d="M164 247h334.0a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="509.0" y="261" font-size="16">88</text>
+<text x="24" y="304">Score vectors</text>
+<path fill="#6aabf1" d="M164 280h19.0a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="194.0" y="294" font-size="16">6</text>
+<path fill="#0f4a96" d="M164 299h19.0a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="194.0" y="313" font-size="16">6</text>
+<text x="24" y="356">Merge (RRF)</text>
+<path fill="#6aabf1" d="M164 332h3.7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="178.7" y="346" font-size="16">2</text>
+<path fill="#0f4a96" d="M164 351h3.7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="178.7" y="365" font-size="16">2</text>
+<text x="24" y="408">Fetch texts</text>
+<path fill="#6aabf1" d="M164 384h15.2a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="190.2" y="398" font-size="16">5</text>
+<path fill="#0f4a96" d="M164 403h49.8a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H164z"/><text x="224.8" y="417" font-size="16">14</text>
+<text x="24" y="456" font-size="15" fill="#595959">Stage percentiles don’t add up to the p95 of a whole search.</text>
+</svg>
