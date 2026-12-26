@@ -3,7 +3,7 @@
 | What | License |
 |---|---|
 | Code: everything under `experiments/`, except the results, question data and third-party files below | [MIT](LICENSE) |
-| Text and data: `docs/`, `articles/`, `README.md` files, `experiments/iteration-0/results/`, questions and annotations in `experiments/iteration-1/data/`, `experiments/iteration-2/data/` and `experiments/iteration-2/results/` | [CC BY 4.0](LICENSE-CC-BY-4.0.txt) |
+| Text and data: `docs/`, `articles/`, `README.md` files, `experiments/iteration-0/results/`, questions and annotations in `experiments/iteration-1/data/`, `experiments/iteration-2/data/`, `experiments/iteration-2/results/` and `experiments/iteration-3/results/` | [CC BY 4.0](LICENSE-CC-BY-4.0.txt) |
 
 To credit the text or data, name Denis Udot, link to this repository and say whether you changed anything.
 

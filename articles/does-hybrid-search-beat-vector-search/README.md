@@ -1,6 +1,6 @@
 # Does Hybrid Search Actually Beat Vector Search?
 
-> **Draft.** Written before the two lists were merged on any question. Blocks marked "To fill in" wait for that run.
+> **Draft.** Everything except the merge results was written before the two lists were merged on any question. Blocks marked "To fill in" wait for the timing run.
 
 In the [first article](../hybrid-search-on-telegram-serverless/README.md) I checked that a Telegram bot can run hybrid search over the Bot API docs fast enough. I left one question open: would it find `sendMediaGroup` if someone asked how to send a few photos as one album?
 
@@ -8,7 +8,9 @@ It does, and vector search alone is enough. For "I want to send five photos as a
 
 So does the bot need keyword search at all? It costs time on every request, and merging can push a good result down. I tested both searches on 18 questions, then merged the lists.
 
-> **To fill in:** the result in two sentences. Hit@5 for the three methods and which one the bot will use for now.
+Hybrid search got a right section into the first five for 15 questions, the same 15 that vector search found. In two of them it also pushed out a second section that the full answer needed.
+
+> **To fill in:** which method the bot will use for now.
 
 ## 18 questions, 675 sections
 
@@ -57,7 +59,7 @@ I use reciprocal rank fusion, or RRF. It ignores the scores and looks only at pl
 
 With 20 places and a constant of 60, agreement always wins. Even a section that comes last in both lists beats one that comes first in only one of them.
 
-That cuts both ways. It lifts sections both methods found. It also pushes down a section that only one method found, however sure that method was. One development question asks whether an 8 MB photo can be sent as a link. Vector search puts the right section first, and it isn't in the keyword list at all. Every section that appears in both lists will move above it, and five of those are enough to push it out of the first five.
+That cuts both ways. It lifts sections both methods found. It also pushes down a section that only one method found, however sure that method was. One development question asks whether an 8 MB photo can be sent as a link. Vector search puts the right section first, and it isn't in the keyword list at all. Any section that appears in both lists would move above it, and five of those would be enough to push it out of the first five.
 
 ## What I could work out before the run
 
@@ -76,12 +78,34 @@ I also fixed the [rule for choosing](../../experiments/iteration-3/README.md) (i
 
 ## What merging did
 
-> **To fill in after the run:**
->
-> - A row for hybrid search next to the table above.
-> - One question worked out by hand down to fifth place.
-> - Every question gained or lost, and which sections moved above the right one. If nothing was lost, say so.
-> - Whether the result for `callback_data` depends on how ties are broken.
+| Method | Hit@5, of 18 | All facts in the first five, of 18 |
+|---|---:|---:|
+| Keywords (BM25) | 11 | 10 |
+| Vectors, bge-m3 | 15 | 15 |
+| Hybrid (RRF) | 15 | 13 |
+
+By Hit@5, nothing was gained over vectors and nothing was lost.
+
+Here is the album question again, worked out by hand:
+
+| Place | Section | Keywords | Vectors | Score |
+|---:|---|---:|---:|---|
+| 1 | `sendMediaGroup` | 5 | 1 | 1/65 + 1/61 = 0.03178 |
+| 2 | Sending files | 3 | 3 | 1/63 + 1/63 = 0.03175 |
+| 3 | `sendLivePhoto` | 7 | 4 | 1/67 + 1/64 = 0.03055 |
+| 4 | FAQ: My bot is hitting limits | 1 | – | 1/61 = 0.01639 |
+| 5 | `sendPhoto` | – | 2 | 1/62 = 0.01613 |
+
+The right section stayed first. But `sendPhoto` dropped from second to fifth, below an FAQ answer about rate limits. It only made fifth because of a tie: another FAQ answer had the same score, and my rule puts the section that's higher by meaning first.
+
+**The one possible gain didn't happen.** For `callback_data`, the right section moved up to eighth. Three sections from both lists went above it, and so did the first four from the vector list. Breaking ties the other way wouldn't have brought it into the first five.
+
+**The losses were in a stricter count.** Hit@5 needs only one right section. Some answers need two facts, and I also count the questions where every fact is covered by the first five. There hybrid search lost two:
+
+- **The 8 MB photo.** The answer is that a link won't work and an upload will. `sendPhoto` stayed first, because the two lists had no section in common. But the section with the limit for links fell from fourth to seventh. Three sections from the keyword list slipped in between, and all that list had to go on was the digit 8.
+- **Someone leaves a group.** The question asks how to turn on these updates and which field shows the new status. `Update`, which covers the first part, rose from second to first. `ChatMemberUpdated`, which has the field, fell from third to seventh.
+
+That second question also shows how one number can mislead. MRR@10, which rewards putting the first right section higher, went up from 0.687 to 0.715, mostly because `Update` moved to first place. By that metric hybrid search looks better, on a question where it lost half the answer.
 
 ## What it costs in time
 
@@ -103,15 +127,16 @@ The outside model takes most of the time. All 200 calls succeeded, and the slowe
 
 This is a choice for one bot, made on development questions. The 60 locked questions will get one run at the end, with all three methods and the same settings. I'd trust that test more, because those questions played no part in choosing the model or the settings. They're synthetic too, so it still won't show how the bot does with real users. The third article will cover it.
 
-You can recompute the quality tables from the saved lists, without a Telegram account or keys. The output is in Russian.
+You can merge the saved lists and recompute the tables without a Telegram account or keys. The output is in Russian.
 
 ```sh
 git clone https://github.com/No148/telegram-serverless-rag.git
-cd telegram-serverless-rag/experiments/iteration-2
+cd telegram-serverless-rag/experiments/iteration-3
+node fuse.mjs --dev ../iteration-1/data/dev.jsonl
 node report.mjs --dev ../iteration-1/data/dev.jsonl
 ```
 
-The repository has the [ranked lists](../../experiments/iteration-2/results/dev), the [timing data](../../experiments/iteration-2/results/stand-page.jsonl) and a [longer report in Russian](../../experiments/iteration-2/README.md).
+The repository has the [separate lists](../../experiments/iteration-2/results/dev), the [merged ones](../../experiments/iteration-3/results/dev/rrf.jsonl), the [timing data](../../experiments/iteration-2/results/stand-page.jsonl) and longer reports in Russian on [the two methods](../../experiments/iteration-2/README.md) and [merging](../../experiments/iteration-3/README.md).
 
 If you run hybrid search, how many of your questions does only the keyword half find?
 
