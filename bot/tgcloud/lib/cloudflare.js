@@ -1,5 +1,6 @@
 // Вызовы Cloudflare Workers AI: вектор вопроса и ответ модели.
 import { fetch } from 'sdk';
+import { ceiling, spend } from './budget.js';
 import { CLOUDFLARE_ACCOUNT_ID as account, CLOUDFLARE_API_TOKEN as token } from './secrets.js';
 import { llmRequest, messagesFor, parseCompletion } from './llm_request.js';
 import { DIM } from './search.js';
@@ -23,9 +24,8 @@ export async function embedQuestion(question) {
   });
   return parseVector(r.status, await r.text());
 }
-/** sources: результат buildContext. */
+/** sources: результат buildContext. Если дневной лимит исчерпан, бросает ошибку с limited. */
 export async function generate(question, sources) {
-  const { url, options } = llmRequest(MODEL, messagesFor(question, sources), { account, token });
-  const r = await fetch(url, options);
-  return parseCompletion(MODEL, r.status, await r.text());
+  const messages = messagesFor(question, sources); const { url, options } = llmRequest(MODEL, messages, { account, token });
+  return spend(ceiling(MODEL, messages), async () => { const r = await fetch(url, options); return parseCompletion(MODEL, r.status, await r.text()); });
 }

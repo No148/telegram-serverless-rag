@@ -12,6 +12,7 @@ const TEXT = {
     noDense: 'Поиск по смыслу сейчас недоступен, искал только по словам.',
     wait: 'Нашёл разделы, готовлю короткий ответ…',
     failed: 'Подготовить ответ не удалось. Подходящие разделы:',
+    limited: 'Лимит ответов на сегодня исчерпан, он обновится в 00:00 UTC. Подходящие разделы:',
     sources: 'Источники:', near: 'Ближайшие разделы:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:',
   },
   en: {
@@ -23,6 +24,7 @@ const TEXT = {
     noDense: 'Search by meaning is unavailable right now, so I only matched words.',
     wait: 'Found some sections, preparing a short answer…',
     failed: 'I could not prepare an answer. Sections that may help:',
+    limited: 'Today\'s answer limit is used up. It resets at 00:00 UTC. Sections that may help:',
     sources: 'Sources:', near: 'Closest sections:', unsourced: 'The model gave no source, so check the answer against these sections:',
   },
 };
@@ -47,9 +49,10 @@ export function markup(text, sources) {
 }
 
 export const say = (lang, key) => both(TEXT[lang][key]);
+const sections = (key) => (lang, sources, { semantic }) => join(!semantic && both(TEXT[lang].noDense), listOf(TEXT[lang][key], sources));
+export const failed = sections('failed'); export const limited = sections('limited'); const wait = sections('wait');
 /** Первое сообщение: разделы. queued: будет ли готовиться ответ. */
-export const found = (lang, sources, { semantic, queued }) => join(!semantic && both(TEXT[lang].noDense), listOf(TEXT[lang][queued ? 'wait' : 'failed'], sources));
-export const failed = (lang, sources, { semantic }) => found(lang, sources, { semantic, queued: false });
+export const found = (lang, sources, { semantic, queued }) => (queued ? wait : failed)(lang, sources, { semantic });
 /** reply: результат parseReply с непустым текстом. */
 export function answer(lang, reply, sources) {
   const t = TEXT[lang]; const used = sources.filter((s) => reply.cited.includes(s.n));
