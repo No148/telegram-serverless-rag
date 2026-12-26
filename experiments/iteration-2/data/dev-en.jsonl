@@ -1,0 +1,9 @@
+{"id":"dev-001","question":"The bot got error 429. Which response field holds the waiting time before the next attempt?"}
+{"id":"dev-002","question":"What is the maximum size of callback_data in a button below a message?"}
+{"id":"dev-003","question":"What does migrate_to_chat_id hold, and which type should I use to store this number?"}
+{"id":"dev-007","question":"It takes a few seconds to prepare an answer. How do I show the user that the bot is typing?"}
+{"id":"dev-008","question":"The bot in a group reacts only to commands and replies to it, but it needs to read all messages from people. What should I change?"}
+{"id":"dev-009","question":"After a button below a message is pressed, the user sees a loading indicator spinning for a long time. How do I remove it?"}
+{"id":"dev-013","question":"Can I receive updates through getUpdates while the bot has a webhook set?"}
+{"id":"dev-014","question":"A photo is 8 MB. Can I send it as a link, or do I have to upload it as a file?"}
+{"id":"dev-017","question":"The bot has to send text messages to clients on behalf of a company. Which parameter should I pass, and where do I get its value?"}

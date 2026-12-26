@@ -1,0 +1,2 @@
+# Hashes of question files are checked, so keep their bytes unchanged
+*.jsonl -text
