@@ -6,27 +6,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { registerHooks } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { kv, sqlite, state } from './fake_sdk.mjs';
 
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
-const sqlite = new DatabaseSync(':memory:');
-const kv = new Map([['owner', 7]]);
-let failOn = null; // обрыв связи перед запросом, который содержит эту строку
-globalThis.fakeSdk = {
-  db: {
-    async run(sql, p = {}) { if (failOn && sql.includes(failOn)) { failOn = null; throw new Error('обрыв'); } sqlite.prepare(sql).run(p); },
-    // Числовое имя столбца встало бы впереди id
-    async values(sql, p = {}) { return sqlite.prepare(sql.replace('id, 0, v', 'id, 0 AS norm, v')).all(p).map(Object.values); },
-  },
-  cache: { async get() { return null; } },
-  kv: { async get(k) { return kv.get(k) ?? null; } },
-  EndpointError: class extends Error { constructor(m, p) { super(m); this.parameters = p; } },
-};
-registerHooks({ resolve: (name, ctx, next) => (name === 'sdk' ? { url: 'data:text/javascript,export const { db, cache, kv, EndpointError } = globalThis.fakeSdk;', format: 'module', shortCircuit: true } : next(name, ctx)) });
+kv.set('owner', 7);
 const { default: admin } = await import('../tgcloud/tasks/r1_admin.js');
 const { default: search } = await import('../tgcloud/endpoints/realSearch.js');
 const { default: versions } = await import('../tgcloud/endpoints/realVersions.js');
@@ -71,7 +57,7 @@ try {
   await assert.rejects(admin({ action: 'begin', ver: 1, corpus: 'x', chunksSha: 'x', n: 1, parts: 1 }), /занята/);
 
   // Обрыв между текстами и записью о части, затем продолжение
-  failOn = 'INSERT INTO r1_parts';
+  state.failOn = 'INSERT INTO r1_parts';
   await assert.rejects(admin({ action: 'part', ver: 1, ...second }), /обрыв/);
   assert.deepEqual(await run(1, build), { ready: true, n: 300, vectorBytes: 300 * 4096 });
   assert.ok(!JSON.stringify(logs).includes('SECRET'), 'текст попал в журнал');

@@ -97,7 +97,8 @@ export async function buildText(ver, seg, from, to) {
 // Поиск
 export const rank = (score, limit = TOP) => [...score].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit);
 
-export async function bm25(ver, words, meta, space = 'x7') {
+/** limit: сколько лучших фрагментов вернуть, Infinity даёт полный список. */
+export async function bm25(ver, words, meta, space = 'x7', limit = TOP) {
   const p = { ':ver': ver }; words.forEach((w, i) => { p[`:t${i}`] = w; });
   const rows = await db.values(`SELECT term, df, list FROM ${space}_lists WHERE ver = :ver AND term IN (${words.map((_, i) => `:t${i}`).join(',')}) ORDER BY term, seg`, p);
   const df = new Map(); for (const [t, d] of rows) df.set(t, (df.get(t) ?? 0) + d);
@@ -106,7 +107,7 @@ export async function bm25(ver, words, meta, space = 'x7') {
     const w = idf(meta.n, df.get(t)); const a = view(blob, Uint32Array);
     for (const e of a) { const doc = e >>> 16; score.set(doc, (score.get(doc) ?? 0) + partial(w, (e >>> 8) & 255, e & 255, avgdl)); }
   }
-  return rank(score);
+  return rank(score, limit);
 }
 function view(u8, Type, offset = 0, length = (u8.byteLength - offset) / Type.BYTES_PER_ELEMENT) {
   const at = u8.byteOffset + offset;
@@ -123,11 +124,12 @@ export async function readVectors(ver, size, cfg, reads, space) {
 function dotF32(a, from, q, dim) { let s0 = 0, s1 = 0, s2 = 0, s3 = 0; for (let i = 0; i < dim; i += 4) { const k = from + i; s0 += a[k] * q[i]; s1 += a[k + 1] * q[i + 1]; s2 += a[k + 2] * q[i + 2]; s3 += a[k + 3] * q[i + 3]; } return s0 + s1 + s2 + s3; }
 function dotI8(a, from, q, dim) { let s = 0; for (let i = 0; i < dim; i += 4) { const k = from + i; s = (s + a[k] * q[i] + a[k + 1] * q[i + 1] + a[k + 2] * q[i + 2] + a[k + 3] * q[i + 3]) | 0; } return s; }
 
-export function nearest(parts, ver, size, [fmt, dim, layout], q) {
+/** ids и scores идут парами по убыванию близости, seen: сколько векторов просмотрено. */
+export function nearest(parts, ver, size, [fmt, dim, layout], q, limit = TOP) {
   const ids = []; const sc = []; let min = -Infinity; let seen = 0;
-  const put = (id, s) => { // держим TOP лучших по убыванию
-    seen++; if (ids.length === TOP && s <= min) return;
-    let i = ids.length === TOP ? TOP - 1 : ids.length; while (i > 0 && sc[i - 1] < s) { ids[i] = ids[i - 1]; sc[i] = sc[i - 1]; i--; }
+  const put = (id, s) => { // держим limit лучших по убыванию
+    seen++; if (ids.length === limit && s <= min) return;
+    let i = ids.length === limit ? limit - 1 : ids.length; while (i > 0 && sc[i - 1] < s) { ids[i] = ids[i - 1]; sc[i] = sc[i - 1]; i--; }
     ids[i] = id; sc[i] = s; min = sc[ids.length - 1];
   };
   const Type = fmt === 'f32' ? Float32Array : Int8Array; const dot = fmt === 'f32' ? dotF32 : dotI8;
@@ -138,7 +140,7 @@ export function nearest(parts, ver, size, [fmt, dim, layout], q) {
     const norms = head ? view(blob, Float32Array, 0, count) : null; const a = view(blob, Type, head);
     for (let j = 0; j < count; j++) put(k * BLOCK + j + 1, dot(a, j * dim, q, dim) / (norms ? norms[j] : 1));
   }
-  return { ids, seen };
+  return { ids, scores: sc, seen };
 }
 
 export function fuse(lex, ids) {
