@@ -63,6 +63,11 @@ export function report(set, runs) {
   out.push('### Что стоит до нужного раздела, если место отличается от dense', table(['Вопрос', 'Место', 'Раздел', 'BM25', 'Dense', 'Балл'], moved.flatMap((r) =>
     byId.get(r.id).list.slice(0, Math.min(r.place ?? 5, 10)).map((x, k) => [r.id, k + 1, x.section, at(x.bm25), at(x.dense), num(x.score, 5)]))));
 
+  // Hit@5 не видит вопросов, где в пятёрке остался один факт из двух
+  const all = (m, i) => (sums[m].scored[i].all5 ? 'да' : 'нет'); const best = (m, id, f) => Math.min(...f.evidence.map((e) => runs[m].rows.find((r) => r.id === id).places[e.section_id] ?? Infinity));
+  const changed = sums.rrf.scored.flatMap((r, i) => (r.all5 === sums.bge.scored[i].all5 ? [] : set.questions.find((q) => q.id === r.id).facts.map((f, k) => [r.id, k + 1, ...['bm25', 'bge', 'rrf'].map((m) => { const p = best(m, r.id, f); return Number.isFinite(p) ? p : 'нет'; }), all('bge', i), all('rrf', i)])));
+  out.push('### Вопросы, где изменилась полнота первой пятёрки', changed.length ? table(['Вопрос', 'Факт', 'BM25', 'Dense', 'Гибрид', 'Все факты у dense', 'Все факты у гибрида'], changed) : 'Таких нет.');
+
   const refusals = set.questions.filter((q) => q.action === 'refuse');
   if (refusals.length) out.push('### Первая пятёрка у вопросов без ответа', table(['Вопрос', 'Место', 'Раздел', 'BM25', 'Dense', 'Балл'], refusals.flatMap((q) =>
     byId.get(q.id).list.slice(0, 5).map((x, k) => [q.id, k + 1, x.section, at(x.bm25), at(x.dense), num(x.score, 5)]))));
