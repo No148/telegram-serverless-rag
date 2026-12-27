@@ -1,0 +1,95 @@
+// Проверочный модуль для scripts/check.mjs. На платформу попадает только на время запуска: лежит вне tgcloud/, поэтому push его не выкладывает.
+// Работает с настоящими kv, очередью и чатом владельца. ID пользователя наружу не возвращает.
+import { api, kv, tasks } from 'sdk';
+import { DAY_LIMIT, dayKey, spend } from '../lib/budget.js';
+import { receive, send } from '../lib/chat.js';
+import { buildContext } from '../lib/context.js';
+import { deliver } from '../lib/delivery.js';
+import { ask, find, result, solve } from '../lib/question.js';
+import { found } from '../lib/render.js';
+import { activeVersion, chunksFor, lexical } from '../lib/search.js';
+import { OWNER_ID } from '../lib/secrets.js';
+import { hexText } from '../lib/sha.js';
+import { DAY_MS, pause } from '../lib/store.js';
+import answerTask from '../tasks/answer.js';
+import watchTask from '../tasks/watch.js';
+
+const owner = Number(OWNER_ID); const FRESH = { consistent: true }; const TTL = { ttl: 3600 };
+const QUESTION = 'Как бот отправляет фото через sendPhoto?';
+/** Каждый запуск получает новый изолят, поэтому подмена часов другие запуски не задевает. */
+const real = Date.now.bind(Date); const shift = (iso) => { const off = Date.parse(iso) - real(); Date.now = () => real() + off; };
+const testDay = (day) => { if (!/^2001-/.test(day)) throw new Error('только тестовые сутки 2001 года'); return day; };
+const counter = async (key) => (await kv.get(key, FRESH)) ?? 0;
+
+async function makeQuestion({ channel, user = owner }) {
+  const version = await activeVersion(); const list = await lexical(version, QUESTION);
+  const sources = buildContext(list, await chunksFor(version.ver, list)).map(({ n, section, title, url, whole, chunks }) => ({ n, section, title, url, whole, chunks }));
+  const at = Date.now(); return { user, channel, ...(channel === 'chat' && { chatId: owner }), question: QUESTION, lang: 'ru', ver: version.ver, at, expires: at + DAY_MS, method: 'bm25', list, sources };
+}
+
+const steps = {
+  /** Вопрос, задача ответа которого «оборвалась»: её не ставим совсем. text: итог записан, но не доставлен. */
+  async seed({ id, channel, watch = [], text, stranger, expired }) {
+    const q = await makeQuestion({ channel, user: stranger ? owner + 1 : owner }); if (expired) q.expires = q.at - 1000;
+    await kv.set(`q:${id}`, q, TTL);
+    if (text) await kv.set(`ans:${id}`, { status: 'answer', text, cited: [1] }, TTL);
+    if (channel === 'chat') { const m = await send(owner, found('ru', q.sources, { semantic: true, queued: true })); await kv.set(`msg:${id}`, m.message_id, TTL); }
+    for (const after of watch) await tasks.enqueue('watch', { id, after }, { delay: after });
+    return { sources: q.sources.length };
+  },
+  async state({ id }) {
+    const [q, ans, msg, delivery, watch, answer, first] = await kv.getMany([`q:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:watch`, `log:${id}:answer`, `log:${id}:first`], FRESH);
+    return { exists: Boolean(q), ans, msg, delivery, watch, answer, first };
+  },
+  /** Правка тем же текстом: way same значит, что в чате сейчас ровно записанный итог. */
+  async shown({ id }) { const [q, ans] = await kv.getMany([`q:${id}`, `ans:${id}`], FRESH); return { way: (await deliver(id, q, ans, { own: true })).way }; },
+  /** Обработчик задачи напрямую, без очереди. Когда делать нечего, он не оставляет следов, поэтому из очереди его запуск не отличить от потери задачи.
+   *  Здесь done значит, что он отработал до конца. Если бы он дошёл до модели, появилась бы запись log:<id>:answer. */
+  async late({ id }) { await answerTask({ id }); return { done: true }; },
+  async lateWatch({ id, after }) { await watchTask({ id, after }); return { done: true }; },
+
+  /** started: этот вызов поставил задачу ответа. Одна задача вызывает модель не больше одного раза. */
+  async ask({ key, text = QUESTION }) { const about = {}; const r = await ask({ user: owner, channel: 'app', key, text }, about); return { ...r, started: Boolean(about.started) }; },
+  find: ({ key }) => find({ user: owner, channel: 'app', key }),
+  result: ({ id, stranger }) => result({ user: stranger ? owner + 1 : owner, id }),
+  async chat({ key }) { await receive({ update: key, user: owner, chatId: owner, text: QUESTION }); return {}; },
+  /** ID вычисляем так же, как сервис, ещё до отправки: иначе после обрыва уборка не нашла бы запись. */
+  async idOf({ channel, key }) { return { id: (await hexText(`${channel}:${owner}:${key}`)).slice(0, 32) }; },
+
+  /** Одновременные резервы. Расход равен резерву, поэтому пройти должно ровно столько, сколько помещается в лимит. */
+  async rush({ day, n, most }) {
+    shift(`${testDay(day)}T12:00:00Z`);
+    const all = await Promise.allSettled(Array.from({ length: n }, () => spend(most, async () => { await pause(500); return { neurons: most }; })));
+    return { passed: all.filter((r) => r.status === 'fulfilled').length, limited: all.filter((r) => r.reason?.limited).length };
+  },
+  async counter({ day }) { return { units: await counter(`spent:${testDay(day)}`) }; },
+  /** Резерв, фактический расход, неизвестный расход, исчерпанный лимит Cloudflare. */
+  async settle({ day }) {
+    shift(`${testDay(day)}T12:00:00Z`); const key = dayKey(Date.now()); const out = {};
+    await spend(300, async () => { out.held = await counter(key); return { neurons: 15.5 }; }); out.known = await counter(key);
+    await spend(300, async () => { throw new Error('обрыв'); }).catch((e) => { out.lostLimited = Boolean(e.limited); }); out.lost = await counter(key);
+    await spend(300, async () => { throw Object.assign(new Error('you have used up your daily free allocation'), { status: 429 }); }).catch((e) => { out.quotaLimited = Boolean(e.limited); }); out.quota = await counter(key);
+    return out;
+  },
+  /** Вызов начался до полуночи UTC и закончился после. Первые сутки заполнены, новые открыты. */
+  async midnight({ day, next }) {
+    const a = `spent:${testDay(day)}`; const b = `spent:${testDay(next)}`; const out = {};
+    shift(`${day}T23:59:58Z`); await spend(DAY_LIMIT, async () => { shift(`${next}T00:00:01Z`); return { neurons: DAY_LIMIT }; }); out.first = await counter(a); out.second = await counter(b);
+    shift(`${day}T23:59:58Z`); out.closed = await spend(1, async () => ({ neurons: 1 })).then(() => false, (e) => Boolean(e.limited));
+    shift(`${next}T00:00:01Z`); out.open = await spend(1, async () => ({ neurons: 1 })).then(() => true, () => false); out.after = [await counter(a), await counter(b)];
+    return out;
+  },
+  /** Весь путь при исчерпанном лимите: solve доходит до резерва и получает отказ, модель не вызывается. */
+  async limit({ id, day }) {
+    shift(`${testDay(day)}T12:00:00Z`); const key = dayKey(Date.now()); await kv.set(key, DAY_LIMIT * 100, TTL);
+    await kv.set(`q:${id}`, await makeQuestion({ channel: 'app' }), TTL); const r = await solve(id); const seen = await result({ user: owner, id });
+    return { ans: r.ans, neurons: r.log.neurons ?? null, state: seen.state, reason: seen.reason, sources: seen.sources?.length, units: await counter(key) };
+  },
+  async clean({ ids, days }) {
+    const keys = [...ids.flatMap((id) => [`q:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`]), ...days.map((d) => `spent:${testDay(d)}`)];
+    let gone = 0; for (let i = 0; i < keys.length; i += 20) gone += (await Promise.all(keys.slice(i, i + 20).map((k) => kv.delete(k)))).filter(Boolean).length;
+    return { gone };
+  },
+  async hello({ text }) { await api.sendMessage({ chat_id: owner, text }); return {}; },
+};
+export default async function ({ step, ...args }) { if (!Object.hasOwn(steps, step)) throw new Error('неизвестный шаг'); return steps[step](args); }
