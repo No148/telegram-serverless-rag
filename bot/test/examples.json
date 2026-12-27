@@ -1,0 +1,573 @@
+{
+ "about": "Примеры ответов общего сервиса для вёрстки Mini App. Тексты придуманы. user и channel добавляет сервер. Состав полей для каждого примера сверяет test/bot.mjs.",
+ "examples": [
+  {
+   "name": "принят",
+   "call": "ask",
+   "note": "Разделы уже можно показать, ответ ещё готовится",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "Фото весит 8 МБ. Получится ли отправить его ссылкой?"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "waiting",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "повтор отправки",
+   "call": "ask",
+   "note": "Тот же ключ и текст. Если ответ уже готов, вернётся он",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "Фото весит 8 МБ. Получится ли отправить его ссылкой?"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "waiting",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ],
+    "repeated": true
+   }
+  },
+  {
+   "name": "поиск ещё идёт",
+   "call": "find",
+   "note": "Разделов пока нет. Это не пустая выдача: состояние waiting, а не empty",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "waiting",
+    "lang": "ru",
+    "method": null,
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": []
+   }
+  },
+  {
+   "name": "ответ",
+   "call": "result",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "answer",
+    "text": "Нет, по ссылке не получится: для фото предел 5 МБ [1]. Загрузите файл через `multipart/form-data`, там можно до 10 МБ [1] [2].",
+    "cited": [
+     1,
+     2
+    ],
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "ответ без источника",
+   "call": "result",
+   "note": "Показать все разделы и попросить проверить ответ",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "answer",
+    "text": "Нет, для отправки по ссылке файл слишком большой.",
+    "cited": [],
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "поиск только по словам",
+   "call": "result",
+   "note": "method bm25: поиск по смыслу был недоступен. Разделов может быть меньше пяти",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "answer",
+    "text": "Use `sendPhoto` [1].",
+    "cited": [
+     1
+    ],
+    "lang": "en",
+    "method": "bm25",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 2,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     }
+    ]
+   }
+  },
+  {
+   "name": "отказ",
+   "call": "result",
+   "note": "cited может быть и пустым. Показать все разделы как ближайшие",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "refusal",
+    "text": "В найденных разделах нет ответа. Ближайший раздел описывает отправку файлов [1].",
+    "cited": [
+     1
+    ],
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "ничего не найдено",
+   "call": "ask",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "Как это?"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "empty",
+    "lang": "ru",
+    "method": "bm25",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": []
+   }
+  },
+  {
+   "name": "лимит исчерпан",
+   "call": "result",
+   "note": "Обновится в 00:00 UTC",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "failed",
+    "reason": "limit",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "модель не ответила",
+   "call": "result",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "failed",
+    "reason": "model",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "задача не поставлена",
+   "call": "result",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "failed",
+    "reason": "queue",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "обрыв",
+   "call": "result",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "failed",
+    "reason": "interrupted",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
+   "name": "поиск сломался",
+   "call": "find",
+   "note": "Сам ask при этом завершается ошибкой, а итог находится по ключу. Разделов нет",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "failed",
+    "reason": "search",
+    "lang": "ru",
+    "method": null,
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": []
+   }
+  },
+  {
+   "name": "неизвестен",
+   "call": "result",
+   "note": "Чужой, истёкший, несуществующий или ещё не видимый вопрос",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "state": "unknown"
+   }
+  },
+  {
+   "name": "доступ закрыт",
+   "call": "ask",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "Фото весит 8 МБ. Получится ли отправить его ссылкой?"
+   },
+   "result": {
+    "state": "closed"
+   }
+  },
+  {
+   "name": "пустой вопрос",
+   "call": "ask",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "  "
+   },
+   "result": {
+    "state": "invalid",
+    "reason": "empty"
+   }
+  },
+  {
+   "name": "длинный вопрос",
+   "call": "ask",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "…больше 1000 знаков…"
+   },
+   "result": {
+    "state": "invalid",
+    "reason": "long"
+   }
+  },
+  {
+   "name": "неверный ключ",
+   "call": "ask",
+   "input": {
+    "key": "a:b",
+    "text": "Фото весит 8 МБ. Получится ли отправить его ссылкой?"
+   },
+   "result": {
+    "state": "invalid",
+    "reason": "key"
+   }
+  },
+  {
+   "name": "ключ занят",
+   "call": "ask",
+   "note": "Этот ключ уже использован с другим текстом",
+   "input": {
+    "key": "0b7c1f0e-5a53-4c1e-9d55-3f1f6a0f7a11",
+    "text": "Другой вопрос"
+   },
+   "result": {
+    "state": "conflict"
+   }
+  }
+ ]
+}

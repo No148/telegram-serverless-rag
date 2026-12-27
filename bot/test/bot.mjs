@@ -309,6 +309,25 @@ const LIST = (r) => r.sources.map((s) => s.url); const plain = ({ id: _, at, exp
   assert.equal(models(), 2); assert.equal(spent(), from + 2 * 118); assert.equal(ids.filter((q) => kv.get(`ans:${q}`).status === 'answer').length, 2);
 }
 console.log('Общий сервис, два канала: проверено');
+// Примеры для Mini App: у каждого те же поля, типы, состояние и причина, что у настоящего ответа сервиса
+{ const { examples } = JSON.parse(fs.readFileSync(path.join(HERE, 'examples.json'), 'utf8')); let k = 0; const key = () => `example-${++k}`;
+  const shape = (x) => (Array.isArray(x) ? (x.length ? [shape(x[0])] : []) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((f) => [f, ['state', 'reason', 'method', 'lang'].includes(f) ? x[f] : shape(x[f])])) : typeof x);
+  const settled = async (options, text = 'Как?') => { world(options); setSpent(0); const r = await app(text, key()); await answerNow(); return read(r.id); };
+  const says = (text) => ({ model: () => ok(text) }); const fresh = (text = 'Как?', name = key()) => { world(); setSpent(0); return app(text, name); };
+  const real = {
+    'принят': () => fresh(), 'повтор отправки': async () => { const name = key(); await fresh('Как?', name); return app('Как?', name); },
+    'поиск ещё идёт': async () => { const name = key(); world({ embed: hang }); app('Как?', name); await until(() => names().includes('embed')); return findKey(name); },
+    'ответ': () => settled(says('STATUS: answer\nДа [1] [2].')), 'ответ без источника': () => settled(says('STATUS: answer\nДа.')), 'поиск только по словам': () => settled({ embed: down, ...says('STATUS: answer\nYes [1].') }, 'send word42'),
+    'отказ': () => settled(says('STATUS: none\nНет [1].')), 'ничего не найдено': () => settled({ embed: down }, 'Как это?'),
+    'лимит исчерпан': async () => { world(); setSpent(LIMIT); const r = await app('Как?', key()); await answerNow(); setSpent(0); return read(r.id); }, 'модель не ответила': () => settled({ model: down }), 'задача не поставлена': () => settled({ enqueue: async () => { throw new Error('INTERNAL'); } }),
+    'обрыв': async () => { const r = await fresh(); await watchNow(); return read(r.id); },
+    'поиск сломался': async () => { const name = key(); world(); sqlite.exec('ALTER TABLE vectors RENAME TO gone'); await assert.rejects(app('Как?', name)); sqlite.exec('ALTER TABLE gone RENAME TO vectors'); return findKey(name); },
+    'неизвестен': () => read(sha('нет').slice(0, 32)), 'доступ закрыт': () => service.ask({ user: 8, channel: 'app', key: key(), text: 'Как?' }), 'пустой вопрос': () => fresh('  '), 'длинный вопрос': () => fresh('я'.repeat(1001)), 'неверный ключ': () => fresh('Как?', 'a:b'),
+    'ключ занят': async () => { const name = key(); await fresh('Как?', name); return app('Другой?', name); },
+  };
+  assert.deepEqual(examples.map((e) => e.name), Object.keys(real)); for (const e of examples) assert.deepEqual(shape(e.result), shape(await real[e.name]()), e.name);
+}
+console.log('Примеры для Mini App: проверено');
 
 sqlite.exec('DELETE FROM active'); world(); const error = console.error; console.error = () => {}; await write('Как?'); console.error = error; assert.match(last().text, /Попробуйте ещё раз/);
 console.log('Путь вопроса, доступ и сбои: проверено');
