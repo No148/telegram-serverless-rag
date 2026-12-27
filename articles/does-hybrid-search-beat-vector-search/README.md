@@ -1,18 +1,28 @@
-# Does Hybrid Search Actually Beat Vector Search?
+# I Built Hybrid Search for My Telegram Bot. Then I Left It Out.
 
-In the [first article](../hybrid-search-on-telegram-serverless/README.md) I checked that a Telegram bot can run hybrid search over the Bot API docs fast enough. I left one question open: would it find `sendMediaGroup` if someone asked how to send a few photos as one album?
+In my [first article](https://dev.to/no148/can-telegram-serverless-handle-hybrid-search-4ao5), I showed that hybrid search was fast enough to run on Telegram Serverless. I also gave an example of a question I hadn't actually tried.
 
-It does, and vector search alone is enough. For "I want to send five photos as a single grouped post instead of five messages. How?", the `sendMediaGroup` section came first by meaning. Keyword search put it fifth, below three FAQ answers and the section on sending files.
+> How do I send a few photos as one album?
 
-So does the bot need keyword search at all? It costs time on every request, and merging can push a good result down. I tested both searches on 18 questions, then merged the lists.
+A reader on [AI Lounge](https://ai.lounge.ai/p/can-telegram-serverless-handle-hybrid-search-dec-26-2026#c-526e1c75-486f-411e-8f9d-539f56bc35e9) asked me to try those exact words on the real Bot API docs and post a screenshot, right or wrong. Here it is.
+
+![The bot recommends sendMediaGroup for an album of 2 to 10 items and cites the method as source 1.](images/album.png)
+
+The bot recommended `sendMediaGroup`. The little `[1]` next to the method name tells you something about the search, too. The bot numbers sources in the order it retrieves them, so that section came first.
+
+The bot found that section using vector search alone. Keyword search alone would have missed it. For the same words, it puts `sendMediaGroup` sixth, below five FAQ answers, and the bot passes only five sections to the model.
+
+I'd built hybrid search on a test bot, but by the time I took this screenshot, I'd already decided to leave it out of the bot you see here.
+
+Why leave it out? I tested keyword and vector search on 18 questions, then merged the two lists for each one.
 
 Hybrid search got a right section into the first five for 15 questions, the same 15 that vector search found. In two of them it also pushed out a second section that the full answer needed.
 
-So for now the bot will use vector search alone, even though merging turned out to be cheap: about 11 ms per search at the median.
+Merging was cheap, about 11 ms per search at the median. The harder question was what I got for those 11 ms.
 
 ## 18 questions, 675 sections
 
-The corpus is the [Bot API](https://core.telegram.org/bots/api) reference, version 10.5, and the [Bots FAQ](https://core.telegram.org/bots/faq). That's 675 sections, cut into 902 chunks of up to 1,200 characters. Search runs over chunks, but I score sections, because a section is what the bot will link to. Each section takes the place of its best chunk, so a long one can't fill the list.
+The corpus is the [Bot API](https://core.telegram.org/bots/api) reference, version 10.5, and the [Bots FAQ](https://core.telegram.org/bots/faq). That's 675 sections, cut into 902 chunks of up to 1,200 characters. Search runs over chunks, but I score sections, because a section is what the bot links to. Each section takes the place of its best chunk, so a long one can't fill the list.
 
 There are 20 development questions, half in Russian and half in English. The docs are only in English. For 18 of the questions, every fact in the answer is labeled with the sections that contain it. The other two have no answer in the docs, and I count them separately.
 
@@ -33,7 +43,7 @@ Some limits to keep in mind:
 | Vectors, bge-m3 | 15 | 6 | 9 |
 | Vectors, qwen3-embedding-0.6b | 16 | 7 | 9 |
 
-Qwen found one more, and the bot will still use bge-m3. Before the run I had decided to switch only for a lead of at least two questions, because a lead of one on a set this small could easily flip. The two models cost the same, bge-m3 had a lower median response time in an earlier test, and it doesn't need an instruction added to each question.
+Qwen found one more, and the bot still uses bge-m3. Before the run I had decided to switch only for a lead of at least two questions, because a lead of one on a set this small could easily flip. The two models cost the same, bge-m3 had a lower median response time in an earlier test, and it doesn't need an instruction added to each question.
 
 Three questions show how the methods differ. All three were asked in Russian, and I quote translations.
 
@@ -72,7 +82,7 @@ So hybrid search could reach 16 of 18 at most, against 15 for vectors. The best 
 
 All of this came from two saved lists. If you're about to add hybrid search, try it first: take the questions vector search misses and look for the right section in both candidate lists, all 20 places of each. If neither list has it, merging can't help. If it's in both but below fifth place, merging might still lift it into the first five.
 
-I also fixed the [rule for choosing](../../experiments/iteration-3/README.md) (in Russian) before merging anything. Hybrid search becomes the bot's default only if it finds more than vectors alone, stays under 500 ms at p95 and fails in no more than 1% of searches. The 500 ms cover the search itself, with the question's vector already computed, because both methods wait for the same model call. The time and error limits have to hold both one search at a time and five at once. Otherwise the bot uses the simpler method.
+I also fixed the [rule for choosing](https://github.com/No148/telegram-serverless-rag/blob/main/experiments/iteration-3/README.md) (in Russian) before merging anything. Hybrid search becomes the bot's default only if it finds more than vectors alone, stays under 500 ms at p95 and fails in no more than 1% of searches. The 500 ms cover the search itself, with the question's vector already computed, because both methods wait for the same model call. The time and error limits have to hold both one search at a time and five at once. Otherwise the bot uses the simpler method.
 
 ## What merging did
 
@@ -84,7 +94,11 @@ I also fixed the [rule for choosing](../../experiments/iteration-3/README.md) (i
 
 By Hit@5, nothing was gained over vectors and nothing was lost.
 
-Here is the album question again, worked out by hand:
+The test set had its own version of the album question, worded differently from the one in the screenshot.
+
+> I want to send five photos as a single grouped post instead of five messages. How?
+
+Vector search put `sendMediaGroup` first. Keyword search put it fifth. Here's the merged ranking worked out by hand.
 
 | Place | Section | Keywords | Vectors | Score |
 |---:|---|---:|---:|---|
@@ -107,7 +121,7 @@ That second question also shows how one number can mislead. MRR@10, which reward
 
 ## What it costs in time
 
-These numbers come from the test bot, with the real docs and vectors. Each column is 100 searches from a Telegram Desktop Mini App. The vector and hybrid rows include [unusual waiting time](../../docs/benchmark.md) (in Russian), as in the first article.
+These numbers come from the test bot, with the real docs and vectors. Each column is 100 searches from a Telegram Desktop Mini App. The vector and hybrid rows include [unusual waiting time](https://github.com/No148/telegram-serverless-rag/blob/main/docs/benchmark.md) (in Russian), as in the first article.
 
 | p95, ms | One at a time | Five at once |
 |---|---:|---:|
@@ -120,7 +134,7 @@ Every request ran both searches and the merge one after another, and I timed eac
 
 Both methods passed the limits easily, with no errors in 200 searches. The outside model takes most of the time: with that call included, p95 was close to 500 ms for both. All 200 calls succeeded, and the slowest took 785 ms. In an earlier run the same day it was slower, with a p95 of 590 and 513 ms.
 
-## What the bot will use
+## What the bot uses now
 
 Vector search, for now. Hybrid search had to find more questions than vectors alone, and it tied. Time didn't decide anything: 11 ms wouldn't have been a reason to skip it.
 
@@ -139,7 +153,7 @@ node fuse.mjs --dev ../iteration-1/data/dev.jsonl
 node report.mjs --dev ../iteration-1/data/dev.jsonl
 ```
 
-The repository has the [separate lists](../../experiments/iteration-2/results/dev), the [merged ones](../../experiments/iteration-3/results/dev/rrf.jsonl), the [timing data](../../experiments/iteration-3/results/stand-page.jsonl) and longer reports in Russian on [the two methods](../../experiments/iteration-2/README.md) and [merging](../../experiments/iteration-3/README.md).
+The repository has the [separate lists](https://github.com/No148/telegram-serverless-rag/tree/main/experiments/iteration-2/results/dev), the [merged ones](https://github.com/No148/telegram-serverless-rag/blob/main/experiments/iteration-3/results/dev/rrf.jsonl), the [timing data](https://github.com/No148/telegram-serverless-rag/blob/main/experiments/iteration-3/results/stand-page.jsonl) and longer reports in Russian on [the two methods](https://github.com/No148/telegram-serverless-rag/blob/main/experiments/iteration-2/README.md) and [merging](https://github.com/No148/telegram-serverless-rag/blob/main/experiments/iteration-3/README.md).
 
 If you run hybrid search, how many of your questions does only the keyword half find?
 
