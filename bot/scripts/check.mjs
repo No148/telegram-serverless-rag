@@ -1,0 +1,120 @@
+// Проверка общего сервиса на настоящей платформе: сторожа, доставка после обрыва, второй канал, дневной лимит. Около 6 минут.
+//   node scripts/check.mjs [limit] [app] [chat] [watch]    без аргументов все разделы
+// Пишет в чат владельца пять тестовых сообщений, два раза вызывает модель. Тестовые записи в конце удаляет. Итог каждого прогона без ID и текстов дописывает в experiments/iteration-4/results/platform.jsonl
+// Красный app или chat с причиной model или limit значит, что сервис отказ обработал, но ответа модели мы не увидели.
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveToken } from '../node_modules/@tgcloud/cli/src/core/credentials.js';
+import { getFiles, runFunction } from '../node_modules/@tgcloud/cli/src/api/endpoints.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url)); process.chdir(path.join(HERE, '..'));
+const OUT = '../experiments/iteration-4/results/platform.jsonl'; const STAND = 'app9155181806:';
+const token = await resolveToken(); if (token.startsWith(STAND)) throw new Error('это бот стенда');
+const sources = { 'tasks/check': fs.readFileSync('scripts/check_cloud.js', 'utf8') };
+for (const e of fs.readdirSync('tgcloud', { withFileTypes: true, recursive: true })) if (e.isFile() && e.name.endsWith('.js')) {
+  const p = path.join(e.parentPath, e.name).replaceAll('\\', '/'); sources[p.replace(/^tgcloud\//, '').replace(/\.js$/, '')] = fs.readFileSync(p, 'utf8');
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const READS = ['state', 'result', 'find', 'counter', 'idOf']; // только их можно повторить после обрыва связи: ничего не записывают и не отправляют
+let retried = 0;
+const run = async (step, args = {}) => {
+  for (let left = READS.includes(step) ? 3 : 1; ; left--) try { return (await runFunction(token, 'tasks/check', sources, { step, ...args })).result; } catch (e) {
+    if (left === 1 || (e.status && e.status < 500)) throw new Error(`${step}: ${e.status ?? ''} ${String(e.description || e.message).slice(0, 200)}`);
+    retried++; console.log(`повтор ${step}: ${e.status ?? 'обрыв связи'}`); await wait(2000);
+  }
+};
+const hex = () => randomBytes(16).toString('hex'); const tag = randomBytes(6).toString('hex'); const ids = []; const newId = () => { const id = hex(); ids.push(id); return id; };
+const checks = []; const check = (name, ok, seen) => { checks.push({ name, ok: Boolean(ok), seen }); console.log(`${ok ? 'ок    ' : 'ОШИБКА'} ${name}  ${JSON.stringify(seen)}`); };
+/** Сбой одного раздела не отменяет остальные и уборку. */
+const PARTS = ['limit', 'app', 'chat', 'watch']; const only = process.argv.slice(2); if (only.some((x) => !PARTS.includes(x))) throw new Error(`разделы: ${PARTS.join(', ')}`);
+const part = async (key, name, go) => { if (only.length && key && !only.includes(key)) return; try { await go(); } catch (e) { check(name, false, { error: e.message }); } };
+const until = async (go, ready, ms, every = 1000) => { const end = Date.now() + ms; for (;;) { const r = await go(); if (ready(r) || Date.now() > end) return r; await wait(every); } };
+const pick = (w) => w && { after: w.after, ready: w.ready, way: w.way ?? null, total: w.total };
+const day = (n) => `2001-01-0${n}`; const days = [1, 2, 3, 4, 5].map(day); const started = new Date().toISOString();
+const near = (total, s) => total >= s * 1000 - 1000 && total < s * 1000 + 15000;
+const TEXT = 'Проверка доставки: используйте `sendPhoto` [1].';
+
+// Задачи из очереди выполняет выложенный код, а run и прямые вызовы обработчиков локальный. Без совпадения итог ни о чём не говорит
+const lf = (text) => text.replaceAll('\r\n', '\n').trim(); const cloud = (await getFiles(token)).canonical_modules; const names = Object.keys(sources).filter((name) => name !== 'tasks/check');
+const differ = [...new Set([...names, ...Object.keys(cloud)])].filter((name) => lf(cloud[name] ?? '') !== lf(sources[name] ?? ''));
+if (differ.length) throw new Error(`выложенный код отличается от локального: ${differ.join(', ')}. Сначала npx tgcloud push`);
+check('выложенный код совпадает с локальным', true, { modules: names.length });
+
+await run('clean', { ids: [], days });
+if (!only.length || only.includes('chat') || only.includes('watch')) await run('hello', { text: 'Проверка платформы: ниже появятся тестовые сообщения, отвечать на них не нужно.' });
+
+// Долгие сценарии ставим первыми, проверяем в конце
+const broken = newId(); const ready = newId(); const second = newId(); const app = newId();
+await part('watch', 'постановка сторожей', async () => {
+  await run('seed', { id: broken, channel: 'chat', watch: [45] }); // задача оборвалась до ответа
+  await run('seed', { id: ready, channel: 'chat', watch: [45], text: TEXT }); // ответ записан, доставка оборвалась
+  await run('seed', { id: second, channel: 'chat', watch: [300], text: TEXT }); // то же, и первый сторож потерян
+  await run('seed', { id: app, channel: 'app', watch: [45] });
+});
+const seeded = Date.now();
+
+await part('limit', 'дневной лимит', async () => {
+  const runs = await Promise.all([1, 2, 3, 4].map(() => run('rush', { day: day(1), n: 5, most: 900 }))); const passed = runs.reduce((s, r) => s + r.passed, 0); const limited = runs.reduce((s, r) => s + r.limited, 0); const { units } = await run('counter', { day: day(1) });
+  check('лимит: 20 вопросов по 900 из 4 запусков, прошло 10, счётчик ровно 9000', passed === 10 && limited === 10 && units === 900000, { passed, limited, neurons: units / 100 });
+  const s = await run('settle', { day: day(2) });
+  check('лимит: резерв 300, после ответа остаётся 15,5', s.held === 30000 && s.known === 1550, { held: s.held, known: s.known });
+  check('лимит: при неизвестном расходе резерв остаётся', s.lost === 31550 && !s.lostLimited, { lost: s.lost });
+  check('лимит: при отказе Cloudflare по квоте резерв возвращается', s.quota === 31550 && s.quotaLimited, { quota: s.quota });
+  const m = await run('midnight', { day: day(3), next: day(4) });
+  check('лимит: вызов через полночь отнесён к первым суткам', m.first === 900000 && m.second === 0, { first: m.first, second: m.second });
+  check('лимит: старые сутки закрыты, новые открыты', m.closed && m.open && m.after[0] === 900000 && m.after[1] === 100, { closed: m.closed, open: m.open, after: m.after });
+  const l = await run('limit', { id: newId(), day: day(5) });
+  check('лимит: сервис отдаёт разделы и причину limit, модель не вызвана', l.state === 'failed' && l.reason === 'limit' && l.sources > 0 && l.neurons === null && l.units === 900000, l);
+});
+
+await part('app', 'второй канал', async () => {
+  const key = `check-${tag}`; const { id } = await run('idOf', { channel: 'app', key }); ids.push(id);
+  const pair = await Promise.all([run('ask', { key }), run('ask', { key })]); const t0 = Date.now(); // две одинаковые отправки сразу
+  check('app: две одновременные отправки с одним ключом дают один вопрос', pair.every((r) => r.id === id) && pair.filter((r) => r.repeated).length === 1, { states: pair.map((r) => r.state), repeated: pair.map((r) => Boolean(r.repeated)) });
+  const r = await until(() => run('result', { id }), (x) => !['waiting', 'unknown'].includes(x.state), 30000);
+  check('app: ответ готов, текст и источники на месте', r.state === 'answer' && r.text && r.sources.length && r.cited.every((n) => r.sources.some((x) => x.n === n)), { state: r.state, reason: r.reason, method: r.method, sources: r.sources?.length, cited: r.cited, seenAfterMs: Date.now() - t0 });
+  const whole = (x) => JSON.stringify([x.id, x.state, x.reason, x.text, x.cited, x.sources, x.method, x.at, x.expires]); // при отказе текста нет, поэтому сравниваем весь итог
+  const again = await run('ask', { key }); check('app: повтор после завершения возвращает тот же итог', again.repeated && whole(again) === whole(r), { state: again.state, reason: again.reason, repeated: again.repeated });
+  const other = await run('ask', { key, text: 'Как отправить видео?' }); check('app: тот же ключ с другим текстом отклонён', other.state === 'conflict', { state: other.state });
+  const byKey = await run('find', { key }); check('app: по ключу находится тот же итог', whole(byKey) === whole(r), { state: byKey.state, reason: byKey.reason });
+  const none = await run('find', { key: `${key}-none` }); check('app: незнакомый ключ ничего не создаёт', none.state === 'unknown', { state: none.state });
+  const s = await until(() => run('state', { id }), (x) => x.answer, 10000); const started = [...pair, again, other].map((r) => r.started);
+  // Считаем задачи этого вопроса, а не общий расход: его меняют и другие вопросы
+  check('app: на четыре отправки одна задача ответа, в чат ничего не ушло', started.filter(Boolean).length === 1 && s.answer?.neurons > 0 && !s.msg && !s.delivery && !s.answer.way, { started, neurons: s.answer?.neurons, error: s.answer?.error, total: s.answer?.total });
+  const stranger = await run('result', { id, stranger: true }); const foreign = newId(); const old = newId(); await run('seed', { id: foreign, channel: 'app', stranger: true }); await run('seed', { id: old, channel: 'app', expired: true });
+  const f = await run('result', { id: foreign }); const o = await run('result', { id: old }); const m = await run('result', { id: hex() });
+  check('app: нет доступа closed; чужой, истёкший и несуществующий неразличимы', stranger.state === 'closed' && [f, o, m].every((x) => JSON.stringify(x) === '{"state":"unknown"}'), { stranger: stranger.state, foreign: f, expired: o, missing: m });
+});
+
+await part('chat', 'обычный путь чата', async () => {
+  const key = `check-${tag}`; const { id } = await run('idOf', { channel: 'chat', key }); ids.push(id); await run('chat', { key });
+  const s = await until(() => run('state', { id }), (x) => x.answer && x.first, 30000); const show = await run('shown', { id });
+  check('чат: разделы заменены ответом модели, в чате записанный итог', s.ans?.status === 'answer' && s.ans.text?.trim() && s.answer?.status === 'answer' && s.answer.way === 'edit' && show.way === 'same', { status: s.ans?.status, reason: s.ans?.reason, error: s.answer?.error, first: s.first?.total, model: s.answer?.model, total: s.answer?.total, way: s.answer?.way, now: show.way });
+  await run('chat', { key }); const t = await run('state', { id }); check('чат: повторное обновление ничего не меняет', s.msg && JSON.stringify([t.ans, t.msg, t.first, t.answer]) === JSON.stringify([s.ans, s.msg, s.first, s.answer]), {});
+});
+
+const get = (id) => run('state', { id });
+await part('watch', 'сторож через 45 с', async () => {
+  await wait(Math.max(0, seeded + 47000 - Date.now()));
+  const [b, r, a] = [await until(() => get(broken), (x) => x.watch, 20000), await until(() => get(ready), (x) => x.watch, 20000), await until(() => get(app), (x) => x.watch, 20000)];
+  check('сторож 45: обрыв до ответа, вместо обещания показаны разделы', b.ans?.reason === 'interrupted' && b.delivery?.way === 'edit' && near(b.watch.total, 45), { ans: b.ans, watch: pick(b.watch) });
+  const show = await run('shown', { id: ready });
+  check('сторож 45: записанный ответ доставлен и не изменён', r.ans?.text === TEXT && r.watch?.ready && r.delivery?.way === 'edit' && show.way === 'same', { watch: pick(r.watch), now: show.way });
+  check('сторож 45: у app ожидание завершено без отправки', a.ans?.reason === 'interrupted' && !a.delivery && !a.watch.way && near(a.watch.total, 45), { ans: a.ans, watch: pick(a.watch) });
+  const done = [await run('late', { id: broken }), await run('late', { id: app })].every((x) => x.done);
+  const [b2, a2, now] = [await get(broken), await get(app), await run('shown', { id: broken })];
+  check('обработчик ответа, запущенный напрямую после итога: итог прежний, модель не вызвана', done && b2.ans?.reason === 'interrupted' && a2.ans?.reason === 'interrupted' && !b2.answer && !a2.answer && now.way === 'same', { done, now: now.way });
+});
+await part('watch', 'сторож через 300 с', async () => {
+  console.log('ждём вторую проверку, около 4 минут'); await wait(Math.max(0, seeded + 303000 - Date.now()));
+  const s = await until(() => get(second), (x) => x.watch, 30000); const show = await run('shown', { id: second });
+  check('сторож 300: доставил ответ, хотя первой проверки не было', s.ans?.text === TEXT && s.delivery?.way === 'edit' && near(s.watch?.total, 300) && show.way === 'same', { watch: pick(s.watch), now: show.way });
+  const { done } = await run('lateWatch', { id: broken, after: 300 }); const b = await get(broken); const now = await run('shown', { id: broken });
+  check('обработчик сторожа, запущенный напрямую после доставки, ничего не меняет', done && b.watch?.after === 45 && b.ans?.reason === 'interrupted' && now.way === 'same', { done, watch: pick(b.watch), now: now.way });
+});
+
+let cleaned = null; await part(null, 'уборка', async () => { cleaned = await run('clean', { ids, days }); const left = await Promise.all(ids.map(get)); check('тестовые записи удалены', left.every((x) => !x.exists && !x.ans), cleaned); });
+fs.appendFileSync(OUT, `${JSON.stringify({ started, finished: new Date().toISOString(), parts: only.length ? only : PARTS, retried, checks })}\n`);
+const bad = checks.filter((c) => !c.ok).length; console.log(`${checks.length - bad} из ${checks.length} прошло`); process.exitCode = bad ? 1 : 0;
