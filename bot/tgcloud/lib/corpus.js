@@ -3,12 +3,11 @@
 // Запускается через scripts/import.mjs. Любой шаг можно повторить после обрыва связи.
 import { db } from 'sdk';
 import { BLOCK, DIM, KEY, readBlocks, sectionOf, tokenize } from './search.js';
+import { hex, hexText } from './sha.js';
 
 export const PART = 45000; // байт векторов в части, в base64 ровно 60 000 знаков
 const ROW = DIM * 4;
 const refuse = (text) => { throw new Error(text); };
-const hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const hexText = (text) => hex(new TextEncoder().encode(text));
 
 // atob на платформе нет, поэтому base64 разбираем сами
 const CODE = new Uint8Array(128).fill(255); [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].forEach((c, i) => { CODE[c.charCodeAt(0)] = i; });

@@ -1,94 +1,133 @@
-// Путь вопроса в два шага. receive работает в обработчике сообщения, у него около 3 с: ищет и сразу отправляет разделы.
-// finish работает в фоновой задаче, у неё около 30 с: получает ответ модели и заменяет им первое сообщение.
-// watch проверяет, что ответ доставлен: фоновую задачу платформа не повторяет.
-import { api, kv, tasks } from 'sdk';
+// Общий сервис вопросов для чата и Mini App. О сообщениях чата здесь ничего нет, их отправляют chat.js и delivery.js.
+// ask ищет разделы и ставит задачи, у него около 3 с. solve работает в фоновой задаче, у неё около 30 с: получает ответ модели.
+// result и find читают результат, поиск и модель они не запускают.
+import { tasks } from 'sdk';
+import { allowed } from './access.js';
 import { now, withDeadline } from './clock.js';
 import { embedQuestion, generate } from './cloudflare.js';
 import { buildContext } from './context.js';
-import { DAY, brief, decision, deliver, retry } from './delivery.js';
 import { languageOf } from './llm_request.js';
-import * as view from './render.js';
 import { parseReply } from './reply.js';
 import { activeVersion, chunksFor, dense, lexical } from './search.js';
+import { hexText } from './sha.js';
+import { DAY_MS, brief, decide, decision, peek, question, reserve, retry, save } from './store.js';
 
-const EMBED_MS = 1500;    // срок проверен на итерации 0
-const QUEUE_BY_MS = 1900; // к этому времени от начала обработки пора отправлять разделы
-const MODEL_MS = 20000;   // самый долгий вызов gemma на итерации 4 занял 9,1 с
-const RECORD_MS = 25000;  // дольше записать ответ не пытаемся: запуск оборвут около 30-й секунды, а его ещё нужно доставить
-const HANDLER_MS = 4000;  // обработчик к этому времени уже завершён или оборван
+export const LIMIT = 1000;        // знаков в вопросе
+const EMBED_MS = 1500;            // срок проверен на итерации 0
+const QUEUE_BY_MS = 1900;         // к этому времени от начала обработки пора отдавать разделы
+const SETTLE_BY_MS = 2500;        // к этому времени обработчику пора закончить с записями, его обрывают около 3 с
+const MODEL_MS = 20000;           // самый долгий вызов gemma на итерации 4 занял 9,1 с
+export const RECORD_MS = 25000;   // дольше записать итог не пытаемся: запуск оборвут около 30-й секунды, а его ещё нужно доставить
 // Секунд от вопроса до проверок сторожем. К первой задача answer уже завершена или оборвана. Обе ставим сразу:
 // задачу платформа не повторяет, и потеря одной не должна отменять другую. Больше нельзя: с повторами вышло бы свыше 10 постановок
 const WATCH = [45, 300];
+const SEARCH_LOST_MS = 10000;     // запуск с поиском к этому времени уже завершён или оборван
+const ANSWER_LOST_MS = 600000;    // и задача, и обе проверки сторожа уже должны были закончиться
 
-/** Журнал времени без текстов. Его сбой не должен портить ответ. */
-const note = (key, value) => kv.set(key, value, { ttl: 14 * 86400 }).catch(() => {});
+const CHANNELS = ['chat', 'app']; const KEY = /^[\w-]{1,64}$/; const ID = /^[0-9a-f]{32}$/;
+/** Причины: limit (дневной лимит), model (модель не ответила), queue (задача не поставлена), search (поиск сломался), interrupted (обрыв). */
+export const failed = (reason) => ({ status: 'failed', reason });
+const UNKNOWN = { state: 'unknown' }; const CLOSED = { state: 'closed' };
 
-export const send = (chatId, { html }) => api.sendMessage({ chat_id: chatId, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+/** Одна отправка всегда даёт один ID, поэтому его можно восстановить по ключу. Каналы и авторы не пересекаются. */
+const idOf = async ({ user, channel, key }) => (await hexText(`${channel}:${user}:${key}`)).slice(0, 32);
+const validKey = ({ channel, key }) => CHANNELS.includes(channel) && typeof key === 'string' && KEY.test(key);
+
+/** Что видит клиент. Состояния: waiting, answer, refusal (в разделах нет ответа), empty (ничего не найдено), failed.
+ *  Номера [n] в тексте и в cited указывают на sources. Пустой cited у answer: модель не назвала источник. */
+function view(id, q, ans) {
+  const sources = (q.sources ?? []).map(({ n, title, url }) => ({ n, title, url }));
+  const is = (state, more) => ({ id, state, ...more, lang: q.lang, method: q.method ?? null, ver: q.ver, at: q.at, expires: q.expires, sources });
+  if (ans?.status === 'failed') return is('failed', { reason: ans.reason });
+  if (q.sources && !sources.length) return is('empty');
+  if (ans && q.sources) return is(ans.status === 'none' ? 'refusal' : 'answer', { text: ans.text, cited: ans.cited });
+  return is('waiting');
+}
+const overdue = (q, time) => time > q.at + (q.sources ? ANSWER_LOST_MS : SEARCH_LOST_MS);
+/** Срок ожидания вышел: записываем это как итог, поэтому поздняя задача его уже не изменит и модель не вызовет.
+ *  Перед записью перечитываем последнее значение, обычное чтение могло отстать. Не записалось: ждём дальше, решит следующее чтение. */
+async function look(id, user, latest = false) {
+  const [q, ans] = await peek(id, latest); const time = await now(); if (!q || q.user !== user || time >= q.expires) return UNKNOWN;
+  const r = view(id, q, ans); if (r.state !== 'waiting' || !overdue(q, time)) return r;
+  if (!latest) return look(id, user, true);
+  const w = await decide(id, q, failed('interrupted'), time).catch(() => null); return view(id, q, w?.ans);
+}
+/** Получить результат. unknown: чужой, истёкший, несуществующий или ещё не видимый вопрос, различить их снаружи нельзя. */
+export async function result({ user, id }) {
+  if (!allowed(user)) return CLOSED;
+  return typeof id === 'string' && ID.test(id) ? look(id, user) : UNKNOWN;
+}
+/** То же по ключу отправки: клиент мог не дождаться ответа с ID. Вопроса не создаёт. */
+export async function find({ user, channel, key }) {
+  if (!allowed(user)) return CLOSED;
+  return validKey({ channel, key }) ? look(await idOf({ user, channel, key }), user) : UNKNOWN;
+}
 
 /** Платформа иногда отклоняет постановку, на итерации 0 так было 25 раз из 270. */
 const enqueue = (...task) => retry(() => tasks.enqueue(...task));
-/** Ответ обещаем, только если поставлены все задачи: без сторожа обещание могло бы остаться навсегда.
- *  done.answer: ответ уже готовится, даже если обещать его нельзя. */
-async function queue(id, saved, done) {
-  await kv.set(`q:${id}`, saved, DAY);
-  const jobs = [enqueue('answer', { id }).then(() => { done.answer = true; }), ...WATCH.map((delay) => enqueue('watch', { id, after: delay }, { delay }))];
-  const failed = (await Promise.allSettled(jobs)).find((r) => r.status === 'rejected');
-  if (failed) throw failed.reason;
+/** Записывает найденное и ставит все задачи. Ошибка: хотя бы одна не поставлена. */
+async function queue(id, q, about) {
+  await save(id, q);
+  const jobs = [enqueue('answer', { id }).then(() => { about.started = true; }), ...WATCH.map((delay) => enqueue('watch', { id, after: delay }, { delay }))];
+  const bad = (await Promise.allSettled(jobs)).find((r) => r.status === 'rejected'); if (bad) throw bad.reason;
   return true;
 }
-
-/** id: номер обновления Telegram, он не повторяется. */
-export async function receive({ id, chatId, question }) {
-  const start = await now(); const lang = languageOf(question); const log = { at: start };
-  const version = await activeVersion(); if (!version) throw new Error('корпус не загружен');
-  const e = await withDeadline(embedQuestion(question), EMBED_MS); const semantic = Boolean(e.value);
+async function search(version, text, log) {
+  const start = await now(); const e = await withDeadline(embedQuestion(text), EMBED_MS); const semantic = Boolean(e.value);
   log.embed = (await now()) - start; if (!semantic) log.embedError = e.timeout ? 'тайм-аут' : brief(e.error);
-  const list = semantic ? await dense(version, e.value) : await lexical(version, question);
-  if (!list.length) { await send(chatId, view.say(lang, 'nothing')); return; }
-  const sources = buildContext(list, await chunksFor(version.ver, list)).map(({ n, title, url }) => ({ n, title, url }));
-  log.search = (await now()) - start - log.embed;
-
-  // Задачу ставим до отправки: если обработчик оборвут, ответ всё равно придёт, уже отдельным сообщением
-  const left = Math.max(200, start + QUEUE_BY_MS - (await now()));
-  const done = {}; const q = await withDeadline(queue(id, { chatId, question, lang, semantic, ver: version.ver, list, sources, at: start }, done), left);
-  const queued = Boolean(q.value); if (!queued) log.queueError = q.timeout ? 'тайм-аут' : brief(q.error);
-  const before = await now(); log.queue = before - start - log.embed - log.search;
-  let shown = false;
-  try {
-    const m = await send(chatId, view.found(lang, sources, { semantic, queued })); shown = true;
-    await retry(() => kv.set(`msg:${id}`, m.message_id, DAY)); // без номера обещание нечем заменить
-  } catch (error) { if (!shown && !done.answer) throw error; log.sendError = brief(error); }
-  const end = await now(); await note(`log:${id}:first`, { ...log, send: end - before, total: end - start });
+  const list = semantic ? await dense(version, e.value) : await lexical(version, text);
+  const sources = list.length ? buildContext(list, await chunksFor(version.ver, list)).map(({ n, section, title, url, whole, chunks }) => ({ n, section, title, url, whole, chunks })) : [];
+  log.search = (await now()) - start - log.embed; return { method: semantic ? 'dense' : 'bm25', list, sources };
 }
 
-/** Чем закончился вопрос: текст для чата и сведения о нём. */
-function outcome({ lang, sources, semantic }, g) {
-  if (g.value) return { text: view.answer(lang, g.value, sources), status: g.value.status, cited: g.value.cited };
-  return { text: view[g.error?.limited ? 'limited' : 'failed'](lang, sources, { semantic }), error: g.timeout ? 'тайм-аут' : brief(g.error) };
+/** Задать вопрос. user: автор, подтверждённый Telegram. key: ключ отправки, повтор с ним возвращает прежний вопрос (repeated) и ничего не запускает.
+ *  Кроме состояний из view бывают closed, invalid (reason: empty, long, key) и conflict: этот ключ уже занят другим текстом.
+ *  about: подробности для канала, клиенту их не отдаём. started: задача ответа точно поставлена, promised: поставлены и обе проверки, log: время этапов.
+ *  settle: чат вызывает её после отправки разделов, чтобы запись о сбое постановки не задержала сообщение. */
+export async function ask({ user, channel, key, text, chatId }, about = {}) {
+  if (!allowed(user)) return CLOSED;
+  const asked = typeof text === 'string' ? text.trim() : '';
+  const reason = !asked ? 'empty' : [...asked].length > LIMIT ? 'long' : !validKey({ channel, key }) ? 'key' : null; if (reason) return { state: 'invalid', reason };
+  const at = await now(); const spare = () => Math.min(500, Math.max(100, at + SETTLE_BY_MS - Date.now())); const log = about.log = { at, channel }; const id = await idOf({ user, channel, key });
+  const version = await activeVersion(); if (!version) throw new Error('корпус не загружен');
+  const q = { user, channel, ...(channel === 'chat' && { chatId }), question: asked, lang: languageOf(asked), ver: version.ver, at, expires: at + DAY_MS };
+  about.q = q; const fail = async (reason) => (await withDeadline(decide(id, q, failed(reason), Date.now() + spare(), 50), spare())).value?.ans;
+  if (!(await reserve(id, q))) {
+    const old = await retry(() => question(id)); if (old && old.question !== asked) return { state: 'conflict' };
+    return { ...(await look(id, user, true)), repeated: true };
+  }
+  try { Object.assign(q, await search(version, asked, log)); }
+  catch (e) { await fail('search'); throw e; }
+  if (!q.sources.length) { await withDeadline(save(id, q), spare()); return view(id, q); }
+
+  const before = await now(); const queued = queue(id, q, about); const r = await withDeadline(queued, Math.max(200, at + QUEUE_BY_MS - before));
+  about.promised = Boolean(r.value); if (!r.value) log.queueError = r.timeout ? 'тайм-аут' : brief(r.error);
+  log.queue = (await now()) - before;
+  // Если задача так и не поставлена, записываем это: иначе приложение ждало бы ответ зря. При тайм-ауте сначала даём постановке закончиться
+  about.settle = async () => {
+    const end = r.timeout && !about.started ? await withDeadline(queued, Math.max(0, at + SETTLE_BY_MS - Date.now())) : r;
+    if (about.started) return null;
+    return (await fail('queue')) ?? (end.error ? failed('queue') : null); // не записалось и неизвестно, поставлена ли задача: ждём
+  };
+  const lost = channel === 'chat' ? (r.error && !about.started ? failed('queue') : null) : await about.settle();
+  return view(id, q, lost);
 }
 
-export async function finish(id) {
-  const start = await now(); const q = await kv.get(`q:${id}`, { consistent: true }); if (!q) return;
-  if (await decision(id).catch(() => null)) return; // задача опоздала, сторож уже ответил: модель не вызываем
-  const { chatId, question, sources } = q; const log = { wait: start - q.at };
+/** Ответ модели. Возвращает вопрос и действующий итог. null: делать нечего. Без ans итог записать не удалось, показывать его нельзя. */
+export async function solve(id) {
+  const start = await now(); const q = await question(id); if (!q?.sources?.length) return null;
+  if (await decision(id).catch(() => null)) return null; // задача опоздала, итог уже есть: модель не вызываем
+  const log = { at: q.at, channel: q.channel, wait: start - q.at };
   const work = async () => {
-    const r = await generate(question, buildContext(q.list, await chunksFor(q.ver, q.list)));
+    const r = await generate(q.question, buildContext(q.list, await chunksFor(q.ver, q.list)));
     Object.assign(log, { neurons: r.neurons, output: r.output, finish: r.finish });
-    const reply = parseReply(r.text, sources.length);
+    const reply = parseReply(r.text, q.sources.length);
     if (r.finish !== 'stop' || !reply.text) throw new Error('ответ пустой или оборван');
     return reply;
   };
   const g = await withDeadline(work(), MODEL_MS); log.model = (await now()) - start;
-  const { text, ...about } = outcome(q, g); Object.assign(log, about, g.value && { dropped: g.value.dropped });
-  const before = await now(); Object.assign(log, await deliver(id, chatId, { text, ...about }, { recordBy: start + RECORD_MS, until: q.at + HANDLER_MS }));
-  const end = await now(); await note(`log:${id}:answer`, { ...log, deliver: end - before, total: end - q.at });
-}
-
-/** Досылает записанный ответ, а если его нет, заменяет обещание разделами. after: через сколько секунд поставлена проверка. */
-export async function watch(id, after) {
-  const start = await now();
-  const q = await retry(() => kv.get(`q:${id}`, { consistent: true })); const found = await decision(id); if (!q || found?.delivered) return;
-  const lost = outcome(q, { error: new Error('фоновая задача оборвалась') });
-  const log = await deliver(id, q.chatId, lost, { recordBy: start + RECORD_MS, until: start + 1000 });
-  await note(`log:${id}:watch`, { after, ready: Boolean(found), ...log, total: (await now()) - q.at });
+  if (g.value) Object.assign(log, { status: g.value.status, cited: g.value.cited, dropped: g.value.dropped }); else log.error = g.timeout ? 'тайм-аут' : brief(g.error);
+  const mine = g.value ? { status: g.value.status, text: g.value.text, cited: g.value.cited } : failed(g.error?.limited ? 'limit' : 'model');
+  try { const { ans, own } = await decide(id, q, mine, start + RECORD_MS); return { q, ans, own, log }; }
+  catch (e) { log.recordError = brief(e); return { q, ans: null, own: false, log }; }
 }

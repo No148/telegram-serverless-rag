@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { jump, kv, sqlite, state } from './fake_sdk.mjs';
+import { jump, kv, sqlite, state, ttls } from './fake_sdk.mjs';
 import { load, prepare } from '../scripts/import.mjs';
 import { vectorSet } from '../../experiments/iteration-0/scripts/real_import.mjs';
 
@@ -41,17 +41,17 @@ assert.deepEqual((await lexical(v1, 'WORD42?'))[0].filter((_, i) => i !== 1), ['
 console.log('Загрузка корпуса и поиск: проверено');
 
 // Путь вопроса
-let calls; let queued; let guards; let updates = 100; let id;
+let calls; let queued; let guards; let updates = 100; let update; let id; const idOf = (channel, key, user = 7) => sha(`${channel}:${user}:${key}`).slice(0, 32);
 const ok = (text, finish = 'stop') => ({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text }, finish_reason: finish }], usage: { prompt_tokens: 100, completion_tokens: 10 } }) });
 const vector = (i) => ({ status: 200, text: async () => JSON.stringify({ success: true, result: { data: [[...vec(i)]] } }) }); const hang = () => new Promise(() => {}); const down = () => ({ status: 500, text: async () => '{}' });
 /** Модели и Telegram для одного вопроса. По умолчанию всё исправно. */
 function world({ embed = () => vector(299), model = () => ok('STATUS: answer\nUse `send_photo` [1].'), enqueue = async () => {}, api = () => {} } = {}) {
-  calls = []; queued = []; guards = []; Object.assign(state, { skip: 0, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null });
+  calls = []; queued = []; guards = []; Object.assign(state, { skip: 0, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, reads: null, hide: null });
   state.fetch = async (url, o) => { calls.push(url.includes('/ai/run/') ? 'embed' : 'model'); return (url.includes('/ai/run/') ? embed : model)(JSON.parse(o.body), url); };
   state.enqueue = async (...job) => { calls.push('enqueue'); await enqueue(job[0]); (job[0] === 'watch' ? guards : queued).push(job); };
   state.api = async (method, p) => { calls.push([method, p]); await api(method, p); return { message_id: 55 }; };
 }
-const write = (text, more = {}, update = ++updates) => { id = update; return handler({ chat: { id: 70, type: 'private' }, from: { id: 7, language_code: 'ru' }, text, ...more }, { update: { update_id: update } }); };
+const write = (text, more = {}, number = ++updates) => { update = number; id = idOf('chat', number); return handler({ chat: { id: 70, type: 'private' }, from: { id: 7, language_code: 'ru' }, text, ...more }, { update: { update_id: update } }); };
 const answerNow = async () => { for (const [name, input] of queued.splice(0)) { assert.equal(name, 'answer'); await task(input); } };
 const sent = () => calls.filter(Array.isArray); const names = () => calls.map((c) => (Array.isArray(c) ? c[0] : c)); const last = () => sent().at(-1)[1]; const log = async () => (await logs({})).at(-1);
 
@@ -67,7 +67,7 @@ await write('How?'); await answerNow(); assert.match(last().text, /^Yes <a [^>]+
 // Доступ: чужой, группа, канал без отправителя и повторная доставка ничего не вызывают
 world(); for (const more of [{ from: { id: 8 } }, { from: { id: 8 }, text: '/start' }, { from: { id: '7' } }, { chat: { id: 7, type: 'group' } }, { from: undefined }]) await write('Вопрос', more);
 const before = kv.size; await write('Вопрос', { from: { id: 9 } }); assert.deepEqual(calls, []); assert.equal(kv.size, before);
-await write('Вопрос'); const once = calls.length; await write('Вопрос', {}, id); assert.equal(calls.length, once);
+await write('Вопрос'); const once = calls.length; await write('Вопрос', {}, update); assert.equal(calls.length, once);
 { // Владелец не вписан: бот закрыт для всех, на /start называет человеку только его ID
   globalThis.fakeSecrets.OWNER_ID = 0; const { default: closed } = await import(`${T}handlers/message.js?closed`); world(); const say = (text, from) => closed({ chat: { id: 1, type: 'private' }, from: { id: from }, text }, { update: { update_id: ++updates } });
   await say('Вопрос', 7); await say('Вопрос', 0); assert.deepEqual(calls, []); await say('/start', 8); assert.match(last().text, /<code>8<\/code>/); globalThis.fakeSecrets.OWNER_ID = 7;
@@ -104,25 +104,25 @@ world(); state.kvSet = (k) => { if (k.startsWith('log:')) throw new Error('kv');
 // Обрыв запуска: вызов зависает навсегда и задача дальше не идёт. Ждём, пока дойдёт до этого места
 const until = async (ready) => { for (let i = 0; i < 2000 && !ready(); i++) await new Promise((r) => setTimeout(r, 1)); assert.ok(ready(), 'не дождались'); };
 const cutAt = async (ready) => { answerNow(); await until(ready); };
-const watchNow = async () => { const [[, input]] = guards.splice(0, 1); await watcher(input); }; const record = () => kv.get(`ans:${id}`); const models = () => names().filter((x) => x === 'model').length;
+const watchNow = async () => { const [[, input]] = guards.splice(0, 1); await watcher(input); }; const record = () => kv.get(`ans:${id}`); const done = () => kv.has(`delivery:${id}`); const models = () => names().filter((x) => x === 'model').length;
 const ANSWER = /^Use <code>send_photo/; const FAILED = /^Подготовить ответ не удалось[^]*\[5\] <a /;
 
-// Ответ доставлен: обе проверки поставлены сразу и ничего не делают, текста ответа в базе уже нет
-world(); await write('Как?'); assert.deepEqual(guards, [45, 300].map((delay) => ['watch', { id, after: delay }, { delay }])); await answerNow(); assert.deepEqual(record(), { status: 'answer', cited: [1], delivered: true });
+// Ответ доставлен: обе проверки поставлены сразу и ничего не делают, итог остаётся в базе без разметки чата
+world(); await write('Как?'); assert.deepEqual(guards, [45, 300].map((delay) => ['watch', { id, after: delay }, { delay }])); await answerNow(); assert.deepEqual(record(), { status: 'answer', text: 'Use `send_photo` [1].', cited: [1] }); assert.deepEqual(kv.get(`delivery:${id}`), { way: 'edit' });
 { const n = calls.length; await watchNow(); assert.equal(calls.length, n); await task({ id }); assert.equal(calls.length, n); } // повтор задачи тоже ничего не делает
 // Задача потерялась до записи ответа: обещание заменяют разделы, опоздавшая задача модель не вызывает
 world(); await write('Как?'); { const [[, late]] = queued.splice(0); await watchNow(); assert.deepEqual([sent().at(-1)[0], last().message_id], ['editMessageText', 55]); assert.match(last().text, FAILED); const n = calls.length; await task(late); await watchNow(); assert.equal(calls.length, n); assert.equal(models(), 0); }
 // Обрыв между записью ответа и отправкой: сторож досылает тот же ответ, модель второй раз не вызываем
-world({ api: (m) => (m === 'editMessageText' ? hang() : null) }); await write('Как?'); await cutAt(() => names().includes('editMessageText')); assert.ok(record().text && !record().delivered);
-state.api = async (method, p) => { calls.push([method, p]); return { message_id: 55 }; }; await watchNow(); assert.match(last().text, ANSWER); assert.equal(last().message_id, 55); assert.equal(models(), 1); assert.equal(record().delivered, true); assert.deepEqual([(await log()).watch.ready, (await log()).watch.way], [true, 'edit']);
+world({ api: (m) => (m === 'editMessageText' ? hang() : null) }); await write('Как?'); await cutAt(() => names().includes('editMessageText')); assert.ok(record().text && !done());
+state.api = async (method, p) => { calls.push([method, p]); return { message_id: 55 }; }; await watchNow(); assert.match(last().text, ANSWER); assert.equal(last().message_id, 55); assert.equal(models(), 1); assert.ok(done()); assert.deepEqual([(await log()).watch.ready, (await log()).watch.way], [true, 'edit']);
 // Обрыв между отправкой и подтверждением: Telegram отвечает, что текст тот же, лишних сообщений нет
-world(); await write('Как?'); { let stuck = false; state.kvSet = (k) => { if (k.startsWith('ans:')) { stuck = true; return hang(); } }; await cutAt(() => stuck); } state.kvSet = null; assert.match(last().text, ANSWER); assert.ok(!record().delivered);
-state.api = async (method, p) => { calls.push([method, p]); throw Object.assign(new Error('Bot API error'), { code: 400, description: 'Bad Request: message is not modified: specified new message content' }); }; { const n = sent().length; await watchNow(); assert.equal(sent().length, n + 1); } assert.equal(sent().at(-1)[0], 'editMessageText'); assert.equal(record().delivered, true); assert.equal((await log()).watch.way, 'same');
+world(); await write('Как?'); { let stuck = false; state.kvSet = (k) => { if (k.startsWith('delivery:')) { stuck = true; return hang(); } }; await cutAt(() => stuck); } state.kvSet = null; assert.match(last().text, ANSWER); assert.ok(!done());
+state.api = async (method, p) => { calls.push([method, p]); throw Object.assign(new Error('Bot API error'), { code: 400, description: 'Bad Request: message is not modified: specified new message content' }); }; { const n = sent().length; await watchNow(); assert.equal(sent().length, n + 1); } assert.equal(sent().at(-1)[0], 'editMessageText'); assert.ok(done()); assert.equal((await log()).watch.way, 'same');
 // Telegram недоступен и задаче, и первой проверке. Нового сообщения не шлём, ответ доставляет вторая проверка
 const failing = (error, method = 'editMessageText', times = Infinity) => async (m, p) => { calls.push([m, p]); if (m === method && times-- > 0) throw Object.assign(new Error('сбой'), error); return { message_id: 55 }; };
 for (const error of [{ code: 429 }, { code: 502 }, {}]) {
   world(); await write('Как?'); state.api = failing(error); await answerNow(); assert.equal((await log()).answer.way, null); await watchNow(); assert.equal(names().filter((x) => x === 'sendMessage').length, 1); assert.equal(sent().filter(([m]) => m === 'editMessageText').length, error.code === 429 ? 2 : 6);
-  state.api = failing(error, 'никакой'); await watchNow(); assert.deepEqual([sent().at(-1)[0], last().message_id], ['editMessageText', 55]); assert.match(last().text, ANSWER); assert.equal(models(), 1); assert.equal(record().delivered, true);
+  state.api = failing(error, 'никакой'); await watchNow(); assert.deepEqual([sent().at(-1)[0], last().message_id], ['editMessageText', 55]); assert.match(last().text, ANSWER); assert.equal(models(), 1); assert.ok(done());
 }
 world(); await write('Как?'); state.api = failing({ code: 502 }, 'editMessageText', 2); await answerNow(); assert.equal((await log()).answer.way, 'edit'); assert.match(last().text, ANSWER); // короткий сбой переживает сама задача
 // База не читается сторожу: вторая проверка от первой не зависит
@@ -134,13 +134,13 @@ for (const times of [1, Infinity]) {
 }
 // База не принимает ни решение, ни подтверждение, потом восстанавливается. Показанный ответ сторож не затирает:
 // без записи ничего не показываем, поэтому показать и потерять след нельзя
-{ const down = (k) => { if (k.startsWith('ans:')) throw new Error('UNAVAILABLE'); };
+{ const down = (k) => { if (/^(ans|delivery):/.test(k)) throw new Error('UNAVAILABLE'); };
   world(); await write('Как?'); state.kvAdd = down; state.kvSet = down; state.skip = 50; await answerNow(); state.skip = 0; const shown = sent().filter(([m]) => m === 'editMessageText').map(([, p]) => p.text); state.kvAdd = null; state.kvSet = null; await watchNow();
   assert.ok(!shown.some((text) => ANSWER.test(text)) || ANSWER.test(last().text), 'сторож затёр доставленный ответ'); assert.deepEqual(shown, []); assert.match(last().text, FAILED); assert.equal(models(), 1);
   // Сбой короче запуска: задача дожидается базы и доставляет ответ сама
-  let left = 6; world(); await write('Как?'); state.kvAdd = (k) => { if (k.startsWith('ans:') && left-- > 0) throw new Error('UNAVAILABLE'); }; await answerNow(); assert.match(last().text, ANSWER); assert.equal(record().delivered, true); { const n = calls.length; await watchNow(); assert.equal(calls.length, n); }
+  let left = 6; world(); await write('Как?'); state.kvAdd = (k) => { if (k.startsWith('ans:') && left-- > 0) throw new Error('UNAVAILABLE'); }; await answerNow(); assert.match(last().text, ANSWER); assert.ok(done()); { const n = calls.length; await watchNow(); assert.equal(calls.length, n); }
   // Решение записано, а подтверждение нет: сторож повторяет тот же ответ
-  world(); await write('Как?'); state.kvSet = down; await answerNow(); assert.match(last().text, ANSWER); state.kvSet = null; await watchNow(); assert.match(last().text, ANSWER); assert.equal(record().delivered, true); assert.equal(models(), 1);
+  world(); await write('Как?'); state.kvSet = down; await answerNow(); assert.match(last().text, ANSWER); state.kvSet = null; await watchNow(); assert.match(last().text, ANSWER); assert.ok(done()); assert.equal(models(), 1);
 }
 // Гонка: сторож успел раньше модели. Поздний ответ его решение не перезаписывает
 { let open; const gate = new Promise((r) => { open = r; }); world({ model: async () => { await gate; return ok('STATUS: answer\nUse `send_photo` [1].'); } }); await write('Как?'); const running = answerNow(); await until(() => models() === 1); await watchNow(); assert.match(last().text, FAILED); const n = calls.length; open(); await running; assert.equal(calls.length, n); assert.equal((await log()).answer.way, 'done'); }
@@ -195,6 +195,120 @@ world(); setSpent(0); state.kvIncr = (k, delta) => { if (delta < 0) throw new Er
 // Поправка зависла: готовый ответ её не ждёт
 world(); setSpent(0); state.kvIncr = (k, delta) => (delta < 0 ? hang() : null); await write('Как?'); await answerNow(); assert.match(last().text, ANSWER);
 console.log('Дневной лимит: проверено');
+
+// Общий сервис. Канал app вызываем напрямую, без чата
+const service = await import(`${T}lib/question.js`); const ME = { user: 7 }; let keys = 0;
+const app = (text, key = `app-${++keys}`, about) => service.ask({ ...ME, channel: 'app', key, text }, about); const read = (q) => service.result({ ...ME, id: q }); const findKey = (key, channel = 'app') => service.find({ ...ME, channel, key });
+const LIST = (r) => r.sources.map((s) => s.url); const plain = ({ id: _, at, expires, ...r }) => { assert.equal(expires - at, 86400e3); return r; };
+{ // При одинаковых ответах моделей оба канала дают одинаковые разделы, источники и состояния. Чат получает сообщения, приложение нет
+  const none = () => ok('STATUS: none\nВ разделах этого нет.'); const noTasks = async () => { throw new Error('INTERNAL'); }; const setup = () => setSpent(0);
+  for (const [name, text, options, want, more = {}] of [
+    ['точный запрос', 'send_photo', {}, 'answer', { cited: [1], method: 'dense', lang: 'en' }], ['своими словами', 'Как отправить картинку?', {}, 'answer', { cited: [1], lang: 'ru' }],
+    ['источник не назван', 'Как?', { model: () => ok('STATUS: answer\nДа.') }, 'answer', { cited: [] }], ['статуса нет', 'Как?', { model: () => ok('Да [2].') }, 'answer', { cited: [2] }],
+    ['нехватка доказательств', 'Как?', { model: none }, 'refusal', { text: 'В разделах этого нет.', cited: [] }],
+    ['нет вектора', 'send word42', { embed: down }, 'answer', { method: 'bm25' }], ['вектор завис', 'send word42', { embed: hang, skip: 100 }, 'answer', { method: 'bm25' }],
+    ['ничего не найдено', 'Как это?', { embed: down }, 'empty', { sources: [], method: 'bm25' }],
+    ['задача не поставлена', 'Как?', { enqueue: noTasks }, 'failed', { reason: 'queue' }], ['модель упала', 'Как?', { model: down }, 'failed', { reason: 'model' }], ['ответ оборван', 'Как?', { model: () => ok('STATUS: answer\nНачало', 'length') }, 'failed', { reason: 'model' }],
+    ['лимит', 'Как?', { limit: true }, 'failed', { reason: 'limit' }],
+  ]) {
+    const seen = []; const first = [];
+    for (const channel of ['chat', 'app']) {
+      world(options); setup(); if (options.limit) setSpent(LIMIT); state.skip = options.skip ?? 0; let q;
+      if (channel === 'chat') { await write(text); q = id; first.push(plain(await read(q))); } else { const r = await app(text); q = r.id; first.push(plain(r)); }
+      state.skip = 0; await answerNow(); const n = calls.length; seen.push(plain(await read(q))); assert.equal(calls.length, n, 'чтение ничего не запускает');
+      assert.equal(sent().length > 0, channel === 'chat', name); for (const [, input] of guards.splice(0)) await watcher(input); assert.equal(sent().length > 0, channel === 'chat', name); assert.deepEqual(plain(await read(q)), seen.at(-1), name);
+    }
+    assert.deepEqual(seen[0], seen[1], name); assert.deepEqual(first[0], first[1], name); assert.equal(seen[0].state, want, name); for (const [k, v] of Object.entries(more)) assert.deepEqual(seen[0][k], v, name);
+    if (['answer', 'refusal'].includes(want)) { assert.equal(first[0].state, 'waiting'); assert.equal(first[0].sources.length, 5); assert.doesNotMatch(seen[0].text, /<|&/); } assert.deepEqual(first[0].sources, seen[0].sources);
+  }
+}
+// Повтор отправки: тот же ID, ни поиска, ни модели, ни задач. Ключ с другим текстом отклоняем
+{ world(); setSpent(0); const a = await app('Как?', 'k1'); const n = calls.length; const again = await app(' Как? ', 'k1'); assert.deepEqual(again, { ...a, repeated: true }); assert.deepEqual(await app('Другой?', 'k1'), { state: 'conflict' }); assert.equal(calls.length, n);
+  await answerNow(); const m = calls.length; assert.equal((await app('Как?', 'k1')).state, 'answer'); assert.deepEqual(await findKey('k1'), await read(a.id)); assert.deepEqual(await findKey('k2'), { state: 'unknown' }); assert.deepEqual(await findKey('k1', 'chat'), { state: 'unknown' }); assert.equal(calls.length, m); assert.equal(models(), 1);
+  // Две одинаковые отправки одновременно. Тот же ключ в чате это другой вопрос
+  world(); const both = await Promise.all([app('Как?', 'k3'), app('Как?', 'k3')]); assert.equal(both[0].id, both[1].id); assert.equal(both.filter((r) => r.repeated).length, 1); assert.equal(names().filter((x) => x === 'embed').length, 1); assert.equal(queued.length, 1);
+  world(); await write('Как?'); const same = await app('Как?', String(update)); assert.ok(!same.repeated && same.id !== id); assert.equal(queued.length, 2);
+  // Ответ с ID потерялся: по ключу находим и ожидание, и готовый итог
+  world(); await app('Как?', 'k4'); const back = await findKey('k4'); assert.equal(back.state, 'waiting'); await answerNow(); assert.equal((await read(back.id)).state, 'answer'); assert.equal(models(), 1); }
+// Доступ проверяем до записей и моделей. Чужой, истёкший и несуществующий вопросы неразличимы
+{ world(); const size = kv.size; for (const user of [8, 0, '7', undefined]) { const who = { user, channel: 'app', key: 'k5' }; assert.deepEqual(await service.ask({ ...who, text: 'Как?' }), { state: 'closed' }); assert.deepEqual(await service.find(who), { state: 'closed' }); assert.deepEqual(await service.result({ user, id: idOf('app', 'k1') }), { state: 'closed' }); }
+  for (const [text, key, reason] of [['', 'k5', 'empty'], ['  ', 'k5', 'empty'], [undefined, 'k5', 'empty'], [{}, 'k5', 'empty'], ['я'.repeat(1001), 'k5', 'long'], ['Как?', '', 'key'], ['Как?', 'a:b', 'key'], ['Как?', 'x'.repeat(65), 'key'], ['Как?', 5, 'key'], ['Как?', null, 'key']]) assert.deepEqual(await app(text, key), { state: 'invalid', reason });
+  assert.deepEqual(await service.ask({ ...ME, channel: 'x', key: 'k5', text: 'Как?' }), { state: 'invalid', reason: 'key' }); assert.equal(kv.size, size); assert.deepEqual(calls, []);
+  const mine = await app('Как?'); await answerNow(); const foreign = idOf('app', 'k6', 8); kv.set(`q:${foreign}`, { ...kv.get(`q:${mine.id}`), user: 8 }); kv.set(`ans:${foreign}`, kv.get(`ans:${mine.id}`));
+  for (const q of [foreign, sha('нет').slice(0, 32), '', 'constructor', '../q', null, 5]) assert.deepEqual(await read(q), { state: 'unknown' }); }
+{ // Сутки: после доставки и повторных чтений итог доступен до исходного срока, поздние записи срок не продлевают
+  for (const channel of ['chat', 'app']) {
+    world(); setSpent(0); let q; if (channel === 'chat') { await write('Как?'); q = id; } else q = (await app('Как?')).id; jump(20000); await answerNow(); const { expires } = await read(q);
+    for (const k of ['ans', ...(channel === 'chat' ? ['delivery'] : [])]) assert.ok(ttls.get(`${k}:${q}`) <= 86400 - 20 && ttls.get(`${k}:${q}`) > 86400 - 60, k);
+    state.kvSet = state.kvAdd = () => { throw new Error('чтение не пишет'); }; jump(expires - Date.now() - 5000); const late = await read(q); assert.equal(late.state, 'answer'); assert.equal(late.expires, expires); assert.ok(late.text && late.sources.length === 5);
+    jump(5001); assert.ok(kv.has(`q:${q}`)); assert.deepEqual(await read(q), { state: 'unknown' });
+  }
+}
+{ // Опрос: согласованных чтений нет, пока ответа ждём. Запись ещё не видна: временное состояние, вопрос заново не задаётся
+  const lag = (test) => { state.hide = (k, o) => !o?.consistent && test(k); };
+  world(); setSpent(0); const r = await app('Как?', 'k7'); state.reads = []; for (let i = 0; i < 5; i++) assert.equal((await read(r.id)).state, 'waiting'); assert.deepEqual(state.reads, Array(5).fill(false));
+  const n = calls.length; lag(() => true); assert.deepEqual(await read(r.id), { state: 'unknown' }); assert.deepEqual(await findKey('k7'), { state: 'unknown' }); assert.equal((await app('Как?', 'k7')).id, r.id); assert.equal(calls.length, n); state.hide = null; assert.equal((await read(r.id)).state, 'waiting');
+  // Всё потерялось: через десять минут ожидание заканчивается, но перед этим перепроверяем последним значением
+  await answerNow(); lag((k) => k.startsWith('ans:')); assert.equal((await read(r.id)).state, 'waiting'); jump(600001); state.reads = []; assert.equal((await read(r.id)).state, 'answer'); assert.deepEqual(state.reads, [false, true]); state.hide = null; state.reads = null;
+  world(); const lost = await app('Как?'); jump(599000); assert.equal((await read(lost.id)).state, 'waiting'); jump(1100); assert.deepEqual([(await read(lost.id)).state, (await read(lost.id)).reason], ['failed', 'interrupted']);
+}
+{ // Поиск оборвался или сломался. Повтор с тем же ключом его не запускает
+  world({ embed: hang }); state.skip = 0; app('send word42', 'k8'); await until(() => names().includes('embed')); const cutOff = idOf('app', 'k8'); let r = await read(cutOff); assert.deepEqual([r.state, r.sources, r.method], ['waiting', [], null]); assert.equal((await app('send word42', 'k8')).state, 'waiting'); assert.equal(names().filter((x) => x === 'embed').length, 1);
+  const cut = structuredClone(kv.get(`q:${cutOff}`)); jump(2000); await until(() => queued.length === 1); kv.set(`q:${cutOff}`, cut); jump(8001); r = await read(cutOff); assert.deepEqual([r.state, r.reason], ['failed', 'interrupted']);
+  const table = 'ALTER TABLE vectors RENAME TO gone'; world(); sqlite.exec(table); await assert.rejects(app('Как?', 'k9')); sqlite.exec('ALTER TABLE gone RENAME TO vectors'); r = await findKey('k9'); assert.deepEqual([r.state, r.reason], ['failed', 'search']); assert.equal((await app('Как?', 'k9')).repeated, true); assert.equal(models(), 0);
+}
+{ // Постановка не уложилась в срок. Не удалась и позже: приложение сразу узнаёт, что ответа не будет. Удалась: ждём ответ
+  for (const late of ['никогда', 'отказ', 'успех']) for (const channel of ['chat', 'app']) {
+    const from = Date.now(); world({ enqueue: async () => { if (late === 'никогда') await hang(); while ( Date.now() - from < 2100) await new Promise((x) => setImmediate(x)); if (late === 'отказ') throw new Error('INTERNAL'); } }); setSpent(0); state.skip = 20; let r = null;
+    if (channel === 'chat') await write('Как?'); else r = await app('Как?'); state.skip = 0;
+    const q = channel === 'chat' ? id : r.id; const now = await read(q); assert.deepEqual([now.state, now.reason], late === 'успех' ? ['waiting', undefined] : ['failed', 'queue'], `${late} ${channel}`); if (r) assert.deepEqual([r.state, r.reason], [now.state, now.reason]); else assert.match(last().text, FAILED);
+    assert.ok(Date.now() - from < 3500); if (late === 'успех') { await answerNow(); assert.equal((await read(q)).state, 'answer'); if (channel === 'chat') assert.match(last().text, ANSWER); }
+  }
+  // Запись о сбое постановки не задерживает сообщение в чате
+  world({ enqueue: async () => { throw new Error('INTERNAL'); } }); let first = null; state.kvAdd = (k) => { if (k.startsWith('ans:')) first ??= sent().length; }; await write('Как?'); assert.equal(first, 1);
+}
+{ // Запись о сбое не прошла с первого раза: повторяем, пока есть время, иначе приложение ждало бы зря
+  const flakyAns = (times) => { const seen = { tries: 0 }; state.kvAdd = (k) => { if (k.startsWith('ans:') && ++seen.tries <= times) throw new Error('UNAVAILABLE'); }; return seen; };
+  for (const channel of ['chat', 'app']) { world({ enqueue: async () => { throw new Error('INTERNAL'); } }); const seen = flakyAns(1); let q; if (channel === 'chat') { await write('Как?'); q = id; } else q = (await app('Как?')).id; const r = await read(q); assert.deepEqual([r.state, r.reason, r.sources.length, seen.tries], ['failed', 'queue', 5, 2], channel); }
+  world(); const seen = flakyAns(1); sqlite.exec('ALTER TABLE vectors RENAME TO gone'); await assert.rejects(app('Как?', 'k10')); sqlite.exec('ALTER TABLE gone RENAME TO vectors'); const r = await findKey('k10'); assert.deepEqual([r.state, r.reason, seen.tries], ['failed', 'search', 2]);
+  // База не ожила: обработчик не ждёт её дольше своего срока
+  world({ enqueue: async () => { throw new Error('INTERNAL'); } }); flakyAns(Infinity); state.skip = 5; const from = Date.now(); await app('Как?'); state.skip = 0; assert.ok(Date.now() - from < 2700);
+}
+{ // Через десять минут чтение само записывает итог. Опоздавшая задача его не меняет и модель не вызывает
+  world(); setSpent(0); let r = await app('Как?'); let [[, late]] = queued.splice(0); jump(600001); let end = await read(r.id); assert.deepEqual([end.state, end.reason, end.sources.length], ['failed', 'interrupted', 5]); await task(late); assert.equal(models(), 0); await watchNow(); assert.deepEqual(await read(r.id), end); assert.equal(spent(), 0);
+  // Модель уже работала, когда срок вышел: её ответ тоже опоздал
+  let open; const gate = new Promise((x) => { open = x; }); world({ model: async () => { await gate; return ok('STATUS: answer\nДа [1].'); } }); r = await app('Как?'); jump(599999); const running = answerNow(); await until(() => models() === 1); jump(10); end = await read(r.id); assert.equal(end.reason, 'interrupted'); open(); await running; assert.deepEqual(await read(r.id), end);
+  // Итог не записался: окончательным его не называем, следующее чтение попробует ещё раз
+  world(); r = await app('Как?'); jump(600001); state.kvAdd = () => { throw new Error('UNAVAILABLE'); }; assert.equal((await read(r.id)).state, 'waiting'); state.kvAdd = null; assert.equal((await read(r.id)).state, 'failed');
+  // Вопрос из чата прочитан через сервис: обещание в чате заменит опоздавший сторож
+  world(); await write('Как?'); jump(600001); assert.equal((await read(id)).state, 'failed'); await answerNow(); assert.equal(models(), 0); await watchNow(); assert.match(last().text, FAILED); assert.ok(done());
+  // Поиск признан прерванным, а его запуск ещё жив и ничего не нашёл: итог прежний
+  world({ embed: down }); let release; const held = new Promise((x) => { release = x; }); state.kvSet = (k) => (k.startsWith('q:') ? held : null); await app('Как это?', 'k11'); jump(10001); end = await findKey('k11'); assert.equal(end.reason, 'interrupted'); release(); await until(() => kv.get(`q:${idOf('app', 'k11')}`).sources); r = await findKey('k11'); assert.deepEqual([r.state, r.reason], ['failed', 'interrupted']);
+}
+// Приложение, обрыв задачи: сторож завершает ожидание без сообщений, поздний ответ итог не меняет
+{ world(); setSpent(0); const r = await app('Как?'); const [[, late]] = queued.splice(0); await watchNow(); let now = await read(r.id); assert.deepEqual([now.state, now.reason, now.sources.length], ['failed', 'interrupted', 5]); await task(late); await watchNow(); assert.deepEqual(await read(r.id), now); assert.equal(models(), 0); assert.deepEqual(sent(), []);
+  let open; const gate = new Promise((x) => { open = x; }); world({ model: async () => { await gate; return ok('STATUS: answer\nДа [1].'); } }); const q = await app('Как?'); const running = answerNow(); await until(() => models() === 1); await watchNow(); now = await read(q.id); assert.equal(now.reason, 'interrupted'); open(); await running; assert.deepEqual(await read(q.id), now); assert.deepEqual(sent(), []);
+  assert.ok(!kv.has(`delivery:${q.id}`) && !kv.has(`msg:${q.id}`)); const l = JSON.stringify([...kv].filter(([k]) => k.startsWith(`log:${q.id}`))); assert.match(l, /"channel":"app"/); assert.doesNotMatch(l, /Как|Да|Section/); }
+{ // Чат, сочетания записей. Подтверждение без итога: не делаем ничего. Итог без подтверждения: досылаем его. Нет обоих: разделы
+  for (const [hasDelivery, hasAnswer, text] of [[true, false, null], [true, true, null], [false, true, ANSWER], [false, false, FAILED]]) {
+    world(); setSpent(0); await write('Как?'); await answerNow(); if (!hasDelivery) kv.delete(`delivery:${id}`); if (!hasAnswer) kv.delete(`ans:${id}`); const kept = record(); const n = calls.length; await watchNow();
+    if (text) { assert.equal(calls.length, n + 1); assert.match(last().text, text); assert.ok(done()); } else assert.equal(calls.length, n); if (kept) assert.deepEqual(record(), kept); assert.equal(models(), 1);
+  }
+  // Ошибка любого чтения: ничего не меняем, работу доделывает следующая проверка
+  for (const key of ['q', 'delivery', 'ans']) { world(); await write('Как?'); queued.length = 0; const n = calls.length; const was = kv.size; state.kvGet = (k) => { if (k.startsWith(`${key}:`)) throw new Error('UNAVAILABLE'); }; await assert.rejects(watchNow(), /UNAVAILABLE/, key); assert.equal(calls.length, n); assert.equal(kv.size, was); state.kvGet = null; await watchNow(); assert.match(last().text, FAILED); assert.ok(done()); }
+}
+{ // Записи прежних версий: незавершённый вопрос отвечаем, доставленное не отправляем и модель заново не вызываем
+  const old = async (ans) => { world(); setSpent(0); await write('Как?'); queued.length = 0; guards.length = 0; calls = []; const { user, channel, method, expires, ...q } = kv.get(`q:${id}`); const was = String(update); kv.set(`q:${was}`, { ...q, semantic: true }); kv.set(`msg:${was}`, 55); if (ans) kv.set(`ans:${was}`, ans); return was; };
+  let was = await old(); await task({ id: was }); assert.deepEqual([sent().at(-1)[0], last().message_id], ['editMessageText', 55]); assert.match(last().text, ANSWER); assert.equal(kv.get(`ans:${was}`).status, 'answer'); assert.deepEqual(await read(was), { state: 'unknown' });
+  was = await old({ status: 'answer', cited: [1], delivered: true }); await task({ id: was }); await watcher({ id: was, after: 45 }); assert.deepEqual(calls, []); assert.ok(!kv.has(`log:${was}:watch`));
+  was = await old({ status: 'answer', cited: [1], text: { html: '<b>Да</b>', plain: 'Да' } }); await watcher({ id: was, after: 45 }); assert.equal(last().text, '<b>Да</b>'); assert.equal(models(), 0); await watcher({ id: was, after: 300 }); assert.equal(sent().length, 1);
+}
+{ // Дневной лимит общий: два вопроса из чата и два из приложения одновременно, места на два
+  let open; const gate = new Promise((r) => { open = r; }); world({ model: async () => { await gate; return ok('STATUS: answer\nДа [1].'); } }); const from = LIMIT - 2 * hold; setSpent(from); const ids = [];
+  for (let i = 0; i < 2; i++) { await write('Как?'); ids.push(id, (await app('Как?')).id); } const failedNow = () => ids.filter((q) => kv.get(`ans:${q}`)?.reason === 'limit').length; const all = Promise.all(queued.splice(0).map(([, input]) => task(input))); await until(() => failedNow() === 2); assert.equal(models(), 2); assert.equal(spent(), LIMIT); open(); await all;
+  assert.equal(models(), 2); assert.equal(spent(), from + 2 * 118); assert.equal(ids.filter((q) => kv.get(`ans:${q}`).status === 'answer').length, 2);
+}
+console.log('Общий сервис, два канала: проверено');
 
 sqlite.exec('DELETE FROM active'); world(); const error = console.error; console.error = () => {}; await write('Как?'); console.error = error; assert.match(last().text, /Попробуйте ещё раз/);
 console.log('Путь вопроса, доступ и сбои: проверено');

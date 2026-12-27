@@ -53,9 +53,14 @@ const sections = (key) => (lang, sources, { semantic }) => join(!semantic && bot
 export const failed = sections('failed'); export const limited = sections('limited'); const wait = sections('wait');
 /** Первое сообщение: разделы. queued: будет ли готовиться ответ. */
 export const found = (lang, sources, { semantic, queued }) => (queued ? wait : failed)(lang, sources, { semantic });
-/** reply: результат parseReply с непустым текстом. */
+/** reply: итог с непустым текстом, поля как у parseReply. */
 export function answer(lang, reply, sources) {
   const t = TEXT[lang]; const used = sources.filter((s) => reply.cited.includes(s.n));
   const list = reply.status === 'none' ? listOf(t.near, sources) : used.length ? listOf(t.sources, used) : listOf(t.unsourced, sources);
   return join({ html: markup(reply.text, sources), plain: reply.text }, list);
+}
+/** Итог вопроса для чата. ans: запись ans:<id>. Прежняя версия хранила в ней готовые html и plain. */
+export function final({ lang, sources, method }, ans) {
+  if (ans.text?.html) return ans.text;
+  return ans.status === 'failed' ? (ans.reason === 'limit' ? limited : failed)(lang, sources, { semantic: method === 'dense' }) : answer(lang, ans, sources);
 }
