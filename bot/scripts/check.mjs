@@ -1,6 +1,6 @@
-// Проверка общего сервиса на настоящей платформе: сторожа, доставка после обрыва, второй канал, дневной лимит. Около 6 минут.
-//   node scripts/check.mjs [limit] [app] [chat] [watch]    без аргументов все разделы
-// Пишет в чат владельца пять тестовых сообщений, два раза вызывает модель. Тестовые записи в конце удаляет. Итог каждого прогона без ID и текстов дописывает в experiments/iteration-4/results/platform.jsonl
+// Проверка общего сервиса на настоящей платформе: сторожа, доставка после обрыва, второй канал, дневной лимит, разбор поиска. Около 6 минут.
+//   node scripts/check.mjs [limit] [app] [why] [chat] [watch]    без аргументов все разделы
+// Пишет в чат владельца пять тестовых сообщений, три раза вызывает модель. Тестовые записи в конце удаляет. Итог каждого прогона без ID и текстов дописывает в experiments/iteration-4/results/platform.jsonl
 // Красный app или chat с причиной model или limit значит, что сервис отказ обработал, но ответа модели мы не увидели.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ for (const e of fs.readdirSync('tgcloud', { withFileTypes: true, recursive: true
   const p = path.join(e.parentPath, e.name).replaceAll('\\', '/'); sources[p.replace(/^tgcloud\//, '').replace(/\.js$/, '')] = fs.readFileSync(p, 'utf8');
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const READS = ['state', 'result', 'find', 'counter', 'idOf']; // только их можно повторить после обрыва связи: ничего не записывают и не отправляют
+const READS = ['state', 'result', 'find', 'counter', 'idOf', 'why']; // только их можно повторить после обрыва связи: ничего не записывают и не отправляют
 let retried = 0;
 const run = async (step, args = {}) => {
   for (let left = READS.includes(step) ? 3 : 1; ; left--) try { return (await runFunction(token, 'tasks/check', sources, { step, ...args })).result; } catch (e) {
@@ -28,7 +28,7 @@ const run = async (step, args = {}) => {
 const hex = () => randomBytes(16).toString('hex'); const tag = randomBytes(6).toString('hex'); const ids = []; const newId = () => { const id = hex(); ids.push(id); return id; };
 const checks = []; const check = (name, ok, seen) => { checks.push({ name, ok: Boolean(ok), seen }); console.log(`${ok ? 'ок    ' : 'ОШИБКА'} ${name}  ${JSON.stringify(seen)}`); };
 /** Сбой одного раздела не отменяет остальные и уборку. */
-const PARTS = ['limit', 'app', 'chat', 'watch']; const only = process.argv.slice(2); if (only.some((x) => !PARTS.includes(x))) throw new Error(`разделы: ${PARTS.join(', ')}`);
+const PARTS = ['limit', 'app', 'why', 'chat', 'watch']; const only = process.argv.slice(2); if (only.some((x) => !PARTS.includes(x))) throw new Error(`разделы: ${PARTS.join(', ')}`);
 const part = async (key, name, go) => { if (only.length && key && !only.includes(key)) return; try { await go(); } catch (e) { check(name, false, { error: e.message }); } };
 const until = async (go, ready, ms, every = 1000) => { const end = Date.now() + ms; for (;;) { const r = await go(); if (ready(r) || Date.now() > end) return r; await wait(every); } };
 const pick = (w) => w && { after: w.after, ready: w.ready, way: w.way ?? null, total: w.total };
@@ -86,6 +86,17 @@ await part('app', 'второй канал', async () => {
   const stranger = await run('result', { id, stranger: true }); const foreign = newId(); const old = newId(); await run('seed', { id: foreign, channel: 'app', stranger: true }); await run('seed', { id: old, channel: 'app', expired: true });
   const f = await run('result', { id: foreign }); const o = await run('result', { id: old }); const m = await run('result', { id: hex() });
   check('app: нет доступа closed; чужой, истёкший и несуществующий неразличимы', stranger.state === 'closed' && [f, o, m].every((x) => JSON.stringify(x) === '{"state":"unknown"}'), { stranger: stranger.state, foreign: f, expired: o, missing: m });
+});
+
+await part('why', 'разбор поиска', async () => {
+  const key = `check-why-${tag}`; const { id } = await run('idOf', { channel: 'app', key }); ids.push(id); const asked = await run('ask', { key, text: 'Как отправить фото через sendPhoto по ссылке?' });
+  const early = await run('why', { id }); check('разбор: открывается сразу после вопроса, списки на месте', early.r.state === 'ready' && early.r.lists.dense?.length === 5 && early.r.lists.rrf?.length === 5, { state: early.r.state, answer: early.r.answer?.state, method: early.r.method });
+  await until(() => run('state', { id }), (x) => x.answer, 30000); const seen = []; for (let i = 0; i < 10; i++) seen.push(await run('why', { id })); const { r } = seen[0]; const ms = seen.map((x) => x.ms);
+  check('разбор: десять открытий, каждое до 500 мс', seen.every((x) => x.r.state === 'ready') && ms.every((x) => x < 500), { ms, bm25: seen.map((x) => x.r.times?.bm25) });
+  check('разбор: список совпал с источниками ответа, тексты и время на месте', r.filled && JSON.stringify(r.sent) === JSON.stringify(asked.sources.map((s) => s.url)) && r.times.total > 0 && r.times.model > 0, { answer: r.answer, times: r.times });
+  const foreign = newId(); const old = newId(); await run('seed', { id: foreign, channel: 'app', stranger: true }); await run('seed', { id: old, channel: 'app', expired: true });
+  const [s, f, o, m, bad] = [await run('why', { id, stranger: true }), await run('why', { id: foreign }), await run('why', { id: old }), await run('why', { id: hex() }), await run('why', { id: '17' })].map((x) => x.r.state);
+  check('разбор: нет доступа, чужой, истёкший, несуществующий, неверный', s === 'closed' && f === 'unknown' && o === 'expired' && m === 'unknown' && bad === 'invalid', { stranger: s, foreign: f, expired: o, missing: m, bad });
 });
 
 await part('chat', 'обычный путь чата', async () => {

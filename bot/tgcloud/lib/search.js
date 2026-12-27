@@ -17,6 +17,12 @@ export async function activeVersion() {
   return row ? { ver: row[0], n: row[1], total: row[2] } : null;
 }
 
+/** Версия, по которой искали раньше. null: её уже удалили. */
+export async function versionOf(ver) {
+  const [row] = await db.values("SELECT ver, n, total FROM versions WHERE ver = :v AND status = 'ready'", { ':v': ver });
+  return row ? { ver: row[0], n: row[1], total: row[2] } : null;
+}
+
 const aligned = (bytes, Type) => (bytes.byteOffset % 4 ? new Type(bytes.slice().buffer) : new Type(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
 /** Блоки векторов по порядку. Каждый читаем своим запросом: ответ базы ограничен. */
 export async function readBlocks({ ver, n }) {
@@ -65,4 +71,8 @@ export async function chunksFor(ver, found) {
   const params = { ':v': ver }; found.forEach(([section], i) => { params[`:s${i}`] = section; }); const out = new Map();
   for (const [section, num, body] of await db.values(`SELECT section, num, body FROM docs WHERE ver = :v AND section IN (${found.map((_, i) => `:s${i}`)}) ORDER BY num`, params)) out.set(section, [...(out.get(section) ?? []), [num, body]]);
   return (section) => out.get(section) ?? [];
+}
+/** Тексты фрагментов по номерам. */
+export async function textsOf(ver, nums) {
+  return new Map(await db.values(`SELECT num, body FROM docs WHERE id IN (${nums.map((num) => ver * KEY + num).join(',')})`));
 }

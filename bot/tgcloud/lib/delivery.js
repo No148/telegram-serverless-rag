@@ -2,6 +2,7 @@
 // правка сообщения тем же текстом ничего не меняет.
 import { api } from 'sdk';
 import { now } from './clock.js';
+import { whyButton } from './page.js';
 import { final } from './render.js';
 import { brief, confirm, delivered, messageId, pause } from './store.js';
 
@@ -18,8 +19,8 @@ async function messageOf(id, until) {
 const same = (e) => /message is not modified/i.test(`${e?.description ?? ''} ${e?.message ?? ''}`);
 /** Заменяет первое сообщение. Если Telegram отверг правку (400), пробует без разметки, затем новым сообщением.
  *  При временном сбое нового не шлёт: ответ останется недоставленным, и сторож повторит правку. */
-async function show(chatId, first, { html, plain }) {
-  const quiet = { chat_id: chatId, link_preview_options: { is_disabled: true } }; const edit = { ...quiet, message_id: first };
+async function show(chatId, first, { html, plain }, button) {
+  const quiet = { chat_id: chatId, link_preview_options: { is_disabled: true }, ...button }; const edit = { ...quiet, message_id: first };
   const ways = [
     ...(first ? [['edit', () => api.editMessageText({ ...edit, text: html, parse_mode: 'HTML' }), 3], ['editPlain', () => api.editMessageText({ ...edit, text: plain }), 3]] : []),
     ['send', () => api.sendMessage({ ...quiet, text: html, parse_mode: 'HTML' }), 1], ['sendPlain', () => api.sendMessage({ ...quiet, text: plain }), 1],
@@ -43,7 +44,7 @@ export async function deliver(id, q, ans, { own }) {
   let log;
   try {
     if (!own && await delivered(id)) return { way: 'done' };
-    log = await show(q.chatId, await messageOf(id, q.at + HANDLER_MS), final(q, ans));
+    log = await show(q.chatId, await messageOf(id, q.at + HANDLER_MS), final(q, ans), whyButton(id, q.lang));
   } catch (e) { return { way: null, errors: [brief(e)] }; }
   if (log.way) await confirm(id, q, log.way).catch(() => {});
   return { ...log, ...(!own && { repeated: true }) };

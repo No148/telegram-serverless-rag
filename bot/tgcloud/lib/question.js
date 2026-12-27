@@ -5,12 +5,13 @@ import { tasks } from 'sdk';
 import { allowed } from './access.js';
 import { now, withDeadline } from './clock.js';
 import { embedQuestion, generate } from './cloudflare.js';
-import { buildContext } from './context.js';
+import { SECTIONS, buildContext } from './context.js';
 import { replyLanguage } from './llm_request.js';
 import { parseReply } from './reply.js';
+import { DEPTH } from './rrf.js';
 import { activeVersion, chunksFor, dense, lexical } from './search.js';
 import { hexText } from './sha.js';
-import { DAY_MS, brief, decide, decision, peek, question, reserve, retry, save } from './store.js';
+import { DAY_MS, brief, decide, decision, own, peek, question, reserve, retry, save } from './store.js';
 
 export const LIMIT = 1000;        // знаков в вопросе
 const EMBED_MS = 1500;            // срок проверен на итерации 0
@@ -24,7 +25,7 @@ const WATCH = [45, 300];
 const SEARCH_LOST_MS = 10000;     // запуск с поиском к этому времени уже завершён или оборван
 const ANSWER_LOST_MS = 600000;    // и задача, и обе проверки сторожа уже должны были закончиться
 
-const CHANNELS = ['chat', 'app']; const KEY = /^[\w-]{1,64}$/; const ID = /^[0-9a-f]{32}$/;
+const CHANNELS = ['chat', 'app']; const KEY = /^[\w-]{1,64}$/; export const ID = /^[0-9a-f]{32}$/;
 /** Причины: limit (дневной лимит), model (модель не ответила), queue (задача не поставлена), search (поиск сломался), interrupted (обрыв). */
 export const failed = (reason) => ({ status: 'failed', reason });
 const UNKNOWN = { state: 'unknown' }; const CLOSED = { state: 'closed' };
@@ -35,7 +36,7 @@ const validKey = ({ channel, key }) => CHANNELS.includes(channel) && typeof key 
 
 /** Что видит клиент. Состояния: waiting, answer, refusal (в разделах нет ответа), empty (ничего не найдено), failed.
  *  Номера [n] в тексте и в cited указывают на sources. Пустой cited у answer: модель не назвала источник. */
-function view(id, q, ans) {
+export function view(id, q, ans) {
   const sources = (q.sources ?? []).map(({ n, title, url }) => ({ n, title, url }));
   const is = (state, more) => ({ id, state, ...more, question: q.question, lang: q.lang, method: q.method ?? null, ver: q.ver, at: q.at, expires: q.expires, sources });
   if (ans?.status === 'failed') return is('failed', { reason: ans.reason });
@@ -44,14 +45,16 @@ function view(id, q, ans) {
   return is('waiting');
 }
 const overdue = (q, time) => time > q.at + (q.sources ? ANSWER_LOST_MS : SEARCH_LOST_MS);
-/** Срок ожидания вышел: записываем это как итог, поэтому поздняя задача его уже не изменит и модель не вызовет.
+/** Запись вопроса и итог. null: чужой, истёкший, несуществующий или ещё не видимый вопрос.
+ *  Срок ожидания вышел: записываем это как итог, поэтому поздняя задача его уже не изменит и модель не вызовет.
  *  Перед записью перечитываем последнее значение, обычное чтение могло отстать. Не записалось: ждём дальше, решит следующее чтение. */
-async function look(id, user, latest = false) {
-  const [q, ans] = await peek(id, latest); const time = await now(); if (!q || q.user !== user || time >= q.expires) return UNKNOWN;
-  const r = view(id, q, ans); if (r.state !== 'waiting' || !overdue(q, time)) return r;
-  if (!latest) return look(id, user, true);
-  const w = await decide(id, q, failed('interrupted'), time).catch(() => null); return view(id, q, w?.ans);
+export async function open(id, user, latest = false) {
+  const [q, ans] = await peek(id, latest); const time = await now(); if (!q || q.user !== user || time >= q.expires) return null;
+  if (view(id, q, ans).state !== 'waiting' || !overdue(q, time)) return { q, ans };
+  if (!latest) return open(id, user, true);
+  const w = await decide(id, q, failed('interrupted'), time).catch(() => null); return { q, ans: w?.ans };
 }
+async function look(id, user, latest) { const r = await open(id, user, latest); return r ? view(id, r.q, r.ans) : UNKNOWN; }
 /** Получить результат. unknown: чужой, истёкший, несуществующий или ещё не видимый вопрос, различить их снаружи нельзя. */
 export async function result({ user, id }) {
   if (!allowed(user)) return CLOSED;
@@ -67,7 +70,7 @@ export async function find({ user, channel, key }) {
 const enqueue = (...task) => retry(() => tasks.enqueue(...task));
 /** Записывает найденное и ставит все задачи. Ошибка: хотя бы одна не поставлена. */
 async function queue(id, q, about) {
-  await save(id, q);
+  await save(id, q); own(id, q); // own не ждём: от этой записи зависит только текст об истёкшем разборе
   const jobs = [enqueue('answer', { id }).then(() => { about.started = true; }), ...WATCH.map((delay) => enqueue('watch', { id, after: delay }, { delay }))];
   const bad = (await Promise.allSettled(jobs)).find((r) => r.status === 'rejected'); if (bad) throw bad.reason;
   return true;
@@ -75,9 +78,10 @@ async function queue(id, q, about) {
 async function search(version, text, log) {
   const start = await now(); const e = await withDeadline(embedQuestion(text), EMBED_MS); const semantic = Boolean(e.value);
   log.embed = (await now()) - start; if (!semantic) log.embedError = e.timeout ? 'тайм-аут' : brief(e.error);
-  const list = semantic ? await dense(version, e.value) : await lexical(version, text);
-  const sources = list.length ? buildContext(list, await chunksFor(version.ver, list)).map(({ n, section, title, url, whole, chunks }) => ({ n, section, title, url, whole, chunks })) : [];
-  log.search = (await now()) - start - log.embed; return { method: semantic ? 'dense' : 'bm25', list, sources };
+  // Двадцать разделов нужны разбору. Модели и пользователю идут первые пять
+  const list = semantic ? await dense(version, e.value, DEPTH) : await lexical(version, text, DEPTH);
+  const sources = list.length ? buildContext(list, await chunksFor(version.ver, list.slice(0, SECTIONS))).map(({ n, section, title, url, whole, chunks }) => ({ n, section, title, url, whole, chunks })) : [];
+  log.search = (await now()) - start - log.embed; return { method: semantic ? 'dense' : 'bm25', list, sources, took: { embed: log.embed, search: log.search } };
 }
 
 /** Задать вопрос. user: автор, подтверждённый Telegram. ui: язык интерфейса, ru или en, нужен только вопросу из одного идентификатора. key: ключ отправки, повтор с ним возвращает прежний вопрос (repeated) и ничего не запускает.
@@ -119,7 +123,7 @@ export async function solve(id) {
   if (await decision(id).catch(() => null)) return null; // задача опоздала, итог уже есть: модель не вызываем
   const log = { at: q.at, channel: q.channel, wait: start - q.at };
   const work = async () => {
-    const r = await generate(q.question, buildContext(q.list, await chunksFor(q.ver, q.list)), q.lang);
+    const r = await generate(q.question, buildContext(q.list, await chunksFor(q.ver, q.list.slice(0, SECTIONS))), q.lang);
     Object.assign(log, { neurons: r.neurons, output: r.output, finish: r.finish });
     const reply = parseReply(r.text, q.sources.length);
     if (r.finish !== 'stop' || !reply.text) throw new Error('ответ пустой или оборван');

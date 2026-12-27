@@ -4,7 +4,9 @@ import { api, kv, tasks } from 'sdk';
 import { DAY_LIMIT, dayKey, spend } from '../lib/budget.js';
 import { receive, send } from '../lib/chat.js';
 import { buildContext } from '../lib/context.js';
+import { now } from '../lib/clock.js';
 import { deliver } from '../lib/delivery.js';
+import { explain } from '../lib/explain.js';
 import { ask, find, result, solve } from '../lib/question.js';
 import { found } from '../lib/render.js';
 import { activeVersion, chunksFor, lexical } from '../lib/search.js';
@@ -31,7 +33,7 @@ const steps = {
   /** Вопрос, задача ответа которого «оборвалась»: её не ставим совсем. text: итог записан, но не доставлен. */
   async seed({ id, channel, watch = [], text, stranger, expired }) {
     const q = await makeQuestion({ channel, user: stranger ? owner + 1 : owner }); if (expired) q.expires = q.at - 1000;
-    await kv.set(`q:${id}`, q, TTL);
+    await kv.set(`q:${id}`, q, TTL); await kv.set(`own:${id}`, q.user, TTL);
     if (text) await kv.set(`ans:${id}`, { status: 'answer', text, cited: [1] }, TTL);
     if (channel === 'chat') { const m = await send(owner, found('ru', q.sources, { semantic: true, queued: true })); await kv.set(`msg:${id}`, m.message_id, TTL); }
     for (const after of watch) await tasks.enqueue('watch', { id, after }, { delay: after });
@@ -52,6 +54,11 @@ const steps = {
   async ask({ key, text = QUESTION }) { const about = {}; const r = await ask({ user: owner, channel: 'app', key, text }, about); return { ...r, started: Boolean(about.started) }; },
   find: ({ key }) => find({ user: owner, channel: 'app', key }),
   result: ({ id, stranger }) => result({ user: stranger ? owner + 1 : owner, id }),
+  /** Разбор и время внутри функции. Тексты разделов наружу не возвращаем. */
+  async why({ id, stranger }) {
+    const start = await now(); const r = await explain({ user: stranger ? owner + 1 : owner, id }); const ms = (await now()) - start; if (r.state !== 'ready') return { r, ms };
+    return { ms, r: { state: r.state, method: r.method, answer: r.answer, lists: r.lists, times: r.times, sent: r.sections.filter((s) => s.n).map((s) => s.url), filled: r.sections.every((s) => s.title && s.text) } };
+  },
   async chat({ key }) { await receive({ update: key, user: owner, chatId: owner, text: QUESTION }); return {}; },
   /** ID вычисляем так же, как сервис, ещё до отправки: иначе после обрыва уборка не нашла бы запись. */
   async idOf({ channel, key }) { return { id: (await hexText(`${channel}:${owner}:${key}`)).slice(0, 32) }; },
@@ -86,7 +93,7 @@ const steps = {
     return { ans: r.ans, neurons: r.log.neurons ?? null, state: seen.state, reason: seen.reason, sources: seen.sources?.length, units: await counter(key) };
   },
   async clean({ ids, days }) {
-    const keys = [...ids.flatMap((id) => [`q:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`]), ...days.map((d) => `spent:${testDay(d)}`)];
+    const keys = [...ids.flatMap((id) => [`q:${id}`, `own:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`]), ...days.map((d) => `spent:${testDay(d)}`)];
     let gone = 0; for (let i = 0; i < keys.length; i += 20) gone += (await Promise.all(keys.slice(i, i + 20).map((k) => kv.delete(k)))).filter(Boolean).length;
     return { gone };
   },

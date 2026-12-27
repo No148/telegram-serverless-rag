@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { DAY, createPending, createSession, pauseAt } from '../app/session.js';
 import { createHistory, nameOf, split } from '../app/history.js';
 import { blocks, highlight, inline, preview } from '../app/markup.js';
+import { dropped, excerpt, formula, rows } from '../app/explain.js';
+import fs from 'node:fs';
 
 // Ожидание ответа. script(имя, данные, время) отвечает за сервис
 let time; const START = 1798344000000;
@@ -97,3 +99,15 @@ assert.deepEqual(blocks('Раз\nдва\n\n- a\n* b\n```js\nx = "1"\n\n- y\n```\
 assert.deepEqual(blocks('<img src=x onerror=alert(1)>'), [{ p: [[{ text: '<img src=x onerror=alert(1)>' }]] }]); assert.deepEqual(blocks('```\nне закрыт'), [{ pre: 'не закрыт' }]); assert.deepEqual(blocks('```a``` b'), [{ p: [[{ code: 'a' }, { text: ' b' }]] }]);
 assert.deepEqual(highlight('{"a": "b"}').filter((x) => x.kind), [{ kind: 'key', text: '"a"' }, { kind: 'string', text: '"b"' }]); assert.equal(highlight('a "b\\"c" \'d\'').map((x) => x.text).join(''), 'a "b\\"c" \'d\''); assert.equal(preview('Нет, **до** `5` МБ [1] [2].\n\nДа'), 'Нет, до 5 МБ. Да');
 console.log('Разметка ответа: проверено');
+
+// Разбор поиска: изменения мест считаем относительно способа, которым получен ответ
+{ const get = (name) => structuredClone(JSON.parse(fs.readFileSync(new URL('./examples.json', import.meta.url), 'utf8')).examples.find((e) => e.name === name).result); const r = get('разбор'); const seen = (name) => rows(r, name).map(({ s, place, change }) => [place, s.title, change?.kind ?? null, change?.was ?? null]);
+  assert.deepEqual(seen('dense').map((x) => x.slice(0, 3)), [[1, 'Sending files', null], [2, 'sendPhoto', null], [3, 'InputMediaPhoto', null], [4, 'sendDocument', null], [5, 'PhotoSize', null]]);
+  assert.deepEqual(seen('bm25'), [[1, 'sendPhoto', 'up', 2], [2, 'getFile', 'new', 8], [3, 'setChatPhoto', 'new', null], [4, 'InputMediaPhoto', 'down', 3], [5, 'File', 'new', 12]]); assert.deepEqual(dropped(r, 'bm25').map((s) => s.title), ['Sending files', 'sendDocument', 'PhotoSize']);
+  assert.deepEqual(seen('rrf').map((x) => x.slice(1)), [['sendPhoto', 'up', 2], ['InputMediaPhoto', 'up', 3], ['getFile', 'new', 8], ['PhotoSize', 'up', 5], ['File', 'new', 12]]); assert.deepEqual(dropped(r, 'rrf').map((s) => s.title), ['Sending files', 'sendDocument']); assert.deepEqual(dropped(r, 'dense'), []);
+  const [one, two] = r.sections; assert.equal(formula(two, r.k, 'ru'), '1/(60+2) + 1/(60+1) = 0,0325'); assert.equal(formula(one, r.k, 'en'), '1/(60+1) = 0.0164');
+  r.lists.bm25 = []; assert.deepEqual(dropped(r, 'bm25'), []); r.lists.rrf = r.lists.dense; assert.deepEqual(new Set(rows(r, 'rrf').map((x) => x.change.kind)), new Set(['same']));
+  const none = get('разбор без вектора'); assert.deepEqual(rows(none, 'rrf'), []); assert.equal(rows(none, 'bm25').length, 5);
+  assert.equal(excerpt('A > B\nРаз\nA > B\nдва  три'), 'Раз два три'); assert.equal(excerpt('A > B'), '');
+}
+console.log('Разбор поиска: проверено');

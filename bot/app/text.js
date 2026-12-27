@@ -1,4 +1,6 @@
 // Все строки интерфейса. Язык ответа от них не зависит.
+/** «2-е место» и «2-м месте» без переноса внутри. */
+const nth = (n, end, noun) => `${n}\u2011${end}\u00a0${noun}`;
 export const TEXT = {
   ru: {
     title: 'Ответы по Bot API', intro: 'Короткие ответы со ссылками на официальную документацию', ask: 'Задайте вопрос по Bot API', next: 'Новый вопрос', send: 'Отправить вопрос',
@@ -19,6 +21,19 @@ export const TEXT = {
     noHistory: 'История пока пуста', noHistoryHelp: 'Здесь появятся ваши вопросы и ответы.', noFavorites: 'В избранном пока ничего нет', noFavoritesHelp: 'Нажмите на звезду под ответом, чтобы добавить его сюда.',
     keep: 'Сохранять историю', cloud: 'Вопросы, ответы и избранное хранятся в облаке Telegram и доступны на ваших устройствах.', keepOn: 'Новые ответы сохраняются автоматически.', keepOff: 'Новые ответы не сохраняются. Прежние записи останутся в истории.', keepFailed: 'Не удалось сохранить настройку. Попробуйте ещё раз.',
     remove: 'Удалить', removeAsk: 'Удалить запись?', removeInfo: 'Вопрос и ответ исчезнут из истории и избранного на всех устройствах.', clear: 'Очистить историю', clearAsk: 'Очистить историю?', clearInfo: 'Все вопросы и ответы исчезнут из истории и избранного на всех устройствах.', clearDo: 'Очистить', cancel: 'Отмена', removeFailed: 'Удалилось не всё. Попробуйте ещё раз.',
+    why: 'Почему этот результат?', whyLoading: 'Готовим разбор…', whyFailed: 'Не удалось открыть разбор. Проверьте связь и попробуйте ещё раз.', whyInvalid: 'Неверная ссылка на разбор.', whyExpired: 'Срок разбора истёк. Задайте вопрос ещё раз.', whyUnknown: 'Разбор недоступен. Его видит только автор вопроса в течение суток.',
+    tab: { dense: 'По смыслу', bm25: 'По словам', rrf: 'Вместе' }, by: { dense: 'Поиск по смыслу.', bm25: 'Поиск по словам.' },
+    about: { dense: 'Находит разделы, близкие к вопросу по смыслу, даже если слова не совпали.', bm25: 'Находит разделы, где есть слова из вопроса.', rrf: 'Объединяет оба списка: выше те разделы, у которых выше места.' },
+    compared: 'Два других способа посчитаны только для сравнения.', noCompare: 'Поиск по смыслу был недоступен, поэтому сравнить способы нельзя.',
+    usedIn: (list) => (list.length === 1 ? `Ответ ссылается на источник [${list[0]}].` : `Ответ ссылается на источники ${list.slice(0, -1).map((n) => `[${n}]`).join(', ')} и [${list.at(-1)}].`),
+    verdict: { waiting: 'Ответ готовится.', refusal: 'Модель не нашла ответа в этих разделах.', answer: 'Модель не указала источники.', failed: 'Подготовить ответ не удалось.', limit: 'Лимит ответов был исчерпан, модель не вызывали.' }, refresh: 'Обновить',
+    noWords: 'Слов вопроса в документации нет, поэтому поиск по словам ничего не нашёл.', sameList: 'Слов вопроса в документации нет, поэтому список повторяет поиск по смыслу.',
+    cited: (n) => `Источник ответа [${n}]`, sent: 'Передан модели', picked: 'Отобран для ответа', notSent: 'Модели не передавался',
+    place: (name, place, depth) => `${{ dense: 'по смыслу', bm25: 'по словам', rrf: 'вместе' }[name]} ${place ? nth(place, 'е', 'место') : `вне первых ${depth}`}`,
+    change: { up: (was) => `↑ Поднялся, был на ${nth(was, 'м', 'месте')}`, down: (was) => `↓ Опустился, был на ${nth(was, 'м', 'месте')}`, same: () => 'Место не изменилось', new: (was, depth) => (was ? `+ Появился, был на ${nth(was, 'м', 'месте')}` : `+ Появился, был вне первых ${depth}`) },
+    dropped: 'Выпали из первой пятёрки', fullText: 'Показать весь текст', fullSent: 'Текст, отобранный для модели', score: 'Как посчитан балл', scoreInfo: 'Балл способа «Вместе» зависит только от мест в двух списках. Уверенность в ответе он не показывает.',
+    timing: 'Сколько заняло времени', step: { embed: 'Вектор вопроса', search: 'Поиск разделов', first: 'До первого сообщения', model: 'Ответ модели', total: 'До готового ответа' }, failedStep: { model: 'Ожидание модели', total: 'До завершения' }, extra: 'Для сравнения, в ответ не входит', extraStep: { bm25: 'Поиск по словам', rrf: 'Объединение списков' },
+    ms: (x) => (x < 1 ? 'меньше 1 мс' : x < 1000 ? `${Math.round(x)} мс` : `${(x / 1000).toFixed(1).replace('.', ',')} с`), until: (date) => `Разбор доступен до ${date}.`,
   },
   en: {
     title: 'Bot API answers', intro: 'Short answers with links to the official documentation', ask: 'Ask a question about the Bot API', next: 'New question', send: 'Send question',
@@ -39,5 +54,18 @@ export const TEXT = {
     noHistory: 'No history yet', noHistoryHelp: 'Your questions and answers will appear here.', noFavorites: 'No favorites yet', noFavoritesHelp: 'Tap the star below an answer to add it here.',
     keep: 'Save history', cloud: 'Your questions, answers and favorites are stored in Telegram’s cloud and available across your devices.', keepOn: 'New answers are saved automatically.', keepOff: 'New answers won’t be saved. Existing entries will stay in your history.', keepFailed: 'Couldn’t save this setting. Please try again.',
     remove: 'Delete', removeAsk: 'Delete entry?', removeInfo: 'This question and answer will be removed from history and favorites on all your devices.', clear: 'Clear history', clearAsk: 'Clear history?', clearInfo: 'All questions and answers will be removed from history and favorites on all your devices.', clearDo: 'Clear', cancel: 'Cancel', removeFailed: 'Some entries weren’t deleted. Please try again.',
+    why: 'Why this result?', whyLoading: 'Loading the breakdown…', whyFailed: 'Couldn’t open the breakdown. Check your connection and try again.', whyInvalid: 'This breakdown link isn’t valid.', whyExpired: 'This breakdown has expired. Please ask the question again.', whyUnknown: 'This breakdown isn’t available. Only the person who asked can see it, for 24 hours.',
+    tab: { dense: 'Meaning', bm25: 'Keywords', rrf: 'Combined' }, by: { dense: 'Searched by meaning.', bm25: 'Searched by keywords.' },
+    about: { dense: 'Finds sections close in meaning to the question, even if the words differ.', bm25: 'Finds sections that contain words from the question.', rrf: 'Merges both lists: the higher a section’s places, the higher it goes.' },
+    compared: 'The other two methods are shown only for comparison.', noCompare: 'Search by meaning was unavailable, so there is nothing to compare.',
+    usedIn: (list) => (list.length === 1 ? `The answer cites source [${list[0]}].` : `The answer cites sources ${list.slice(0, -1).map((n) => `[${n}]`).join(', ')} and [${list.at(-1)}].`),
+    verdict: { waiting: 'The answer is on its way.', refusal: 'The model found no answer in these sections.', answer: 'The model cited no sources.', failed: 'We couldn’t generate an answer.', limit: 'The daily limit was used up, so the model wasn’t called.' }, refresh: 'Refresh',
+    noWords: 'The docs contain none of the words in this question, so keyword search found nothing.', sameList: 'The docs contain none of the words in this question, so this list repeats search by meaning.',
+    cited: (n) => `Cited in the answer [${n}]`, sent: 'Sent to the model', picked: 'Selected for the answer', notSent: 'Not sent to the model',
+    place: (name, place, depth) => `${{ dense: 'meaning', bm25: 'keywords', rrf: 'combined' }[name]} ${place ? `#${place}` : `outside top ${depth}`}`,
+    change: { up: (was) => `↑ Moved up from #${was}`, down: (was) => `↓ Moved down from #${was}`, same: () => 'Same place', new: (was, depth) => (was ? `+ New here, was #${was}` : `+ New here, was outside the top ${depth}`) },
+    dropped: 'Dropped out of the top five', fullText: 'Show full text', fullSent: 'Text selected for the model', score: 'How the score is calculated', scoreInfo: 'The combined score depends only on places in the two lists. It doesn’t show how reliable the answer is.',
+    timing: 'How long it took', step: { embed: 'Question vector', search: 'Section search', first: 'Until the first message', model: 'Model reply', total: 'Until the answer was ready' }, failedStep: { model: 'Waiting for the model', total: 'Until it ended' }, extra: 'For comparison, not part of the answer', extraStep: { bm25: 'Keyword search', rrf: 'Merging the lists' },
+    ms: (x) => (x < 1 ? 'under 1 ms' : x < 1000 ? `${Math.round(x)} ms` : `${(x / 1000).toFixed(1)} s`), until: (date) => `This breakdown is available until ${date}.`,
   },
 };

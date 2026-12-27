@@ -81,6 +81,8 @@ footer { display:flex; justify-content:space-between; align-items:center; margin
 footer button { font-size:14px }
 footer button:not(.danger) { color:var(--muted) }
 .actions { display:flex; flex-wrap:wrap; column-gap:20px }
+.why { width:100%; justify-content:flex-start; border-top:1px solid var(--line) }
+.result>.why { margin:8px 0 -8px }
 .star { margin-left:auto }
 .star[aria-pressed=true] svg { fill:var(--blue); color:var(--blue) }
 .notice { display:flex; align-items:flex-start; gap:10px; line-height:23px; margin:16px 0 }
@@ -111,6 +113,29 @@ footer button:not(.danger) { color:var(--muted) }
 .toggle span::before { content:""; display:block; background:var(--card); border-radius:50%; width:20px; height:20px }
 .toggle[aria-checked=true] span { background:var(--blue) }
 .toggle[aria-checked=true] span::before { margin-left:auto }
+#explain h1 { margin:8px 0 16px }
+#explain .tabs { margin-top:16px }
+#explain .tabs button { font-size:14px; gap:4px; min-width:0 }
+.tabs button:disabled { opacity:.55; cursor:default }
+.verdict { margin-block:16px }
+.verdict+button { margin-top:-8px; align-self:flex-start }
+.about { margin:0 4px 16px; font-size:15px; color:var(--muted) }
+.hit { padding-top:4px }
+.hit .source,.gone .source { font-weight:600 }
+.marks { font-size:15px; line-height:22px; color:var(--muted) }
+.marks strong { color:var(--ink) }
+.excerpt { margin:8px 0; font-size:15px; line-height:22px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
+.gone,.timing { margin-top:16px }
+details { border-top:1px solid var(--line) }
+.timing details { border:0; margin-top:-12px }
+summary { padding:11px 0; min-height:44px; line-height:22px; font-weight:600; font-size:15px; color:var(--blue); cursor:pointer }
+details>:last-child:not(summary) { margin-bottom:12px }
+details p+p { margin-top:8px; font-size:15px; color:var(--muted) }
+.full { white-space:pre-wrap; font-size:15px; line-height:22px; padding:12px; border-radius:8px; background:var(--bg) }
+dl { margin:0 }
+dl div { display:flex; justify-content:space-between; gap:16px; padding:4px 0 }
+dd { margin:0; flex:none; font-variant-numeric:tabular-nums }
+details h2 { margin:12px 0 4px }
 dialog { width:calc(100% - 48px); max-width:340px; padding:20px 20px 8px; border-radius:18px; border:1px solid var(--line); background:var(--card); color:var(--ink); box-shadow:0 12px 32px #0006 }
 @supports (color:color-mix(in srgb,red,blue)) { dialog { border-color:color-mix(in srgb,var(--ink) 22%,var(--card)) } [data-theme=dark] dialog { background:color-mix(in srgb,var(--ink) 8%,var(--card)) } }
 dialog::backdrop { background:#080f1980 }

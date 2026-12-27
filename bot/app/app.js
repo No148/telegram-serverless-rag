@@ -1,8 +1,9 @@
 // Mini App: лента отдельных вопросов, история и настройки. Макеты: design/mini-app.
 // Вопросы и ответы вставляем только через textContent, адреса ссылок приходят от сервера, а не от модели.
+import { METHODS, dropped, excerpt, formula, rows } from './explain.js';
 import { createHistory, nameOf } from './history.js';
 import { blocks, highlight, preview } from './markup.js';
-import { createPending, createSession } from './session.js';
+import { DAY, createPending, createSession } from './session.js';
 import { TEXT } from './text.js';
 
 const app = window.Telegram?.WebApp; const user = app?.initDataUnsafe?.user; const inside = Boolean(app?.initData && user?.id);
@@ -14,6 +15,7 @@ const state = {
   cards: [],   // { key, at, id?, question, r: ответ сервиса или { state: 'searching' }, saved: null | 'saving' | 'saved' | 'failed' | 'full' | 'removed', name?, star? }
   list: null,  // { items: [{ name, star, record? }], shown, error, loading }
   only: false, record: null, problem: null,
+  why: null,   // разбор: { id, from: откуда открыт, tab, r: ответ endpoint, busy, error, open: раскрытые блоки }
   unsynced: false, // выбор «Сохранять историю» сделан здесь, но в облако ещё не записан
 };
 const t = () => TEXT[state.lang];
@@ -22,8 +24,8 @@ const t = () => TEXT[state.lang];
 const PATHS = {
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7', back: 'M20 12H4m7-7-7 7 7 7', retry: 'M3 10a9 9 0 1 1 1 7M3 4v6h6', settings: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
   spinner: 'M21 12a9 9 0 1 1-9-9', clock: 'M12 3a9 9 0 1 0 .01 0M12 7v5l3 2', offline: 'M3 3l18 18M2 9q2-2 5-2m3-1q7-1 12 3M5 13q3-3 7-2m4 1 3 1M9 17q3-2 6 0m-3 3h.1', alert: 'M10 5q2-4 4 0l8 14q1 2-2 2H4q-3 0-2-2zM12 10v4m0 3v.1',
-  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2', send: 'M12 20V4m-7 7 7-7 7 7', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.3', photo: 'M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3M9 8a1.5 1.5 0 1 0 .01 0M5 19l5-5 2 2 5-6 4 5',
-  code: 'm7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16', swap: 'M3 8h17l-4-4M21 16H4l4 4', open: 'M5 19 19 5M8 5h11v11', edit: 'm4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4', star: 'm12 2 3.1 6.5 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1z',
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2', send: 'M12 20V4m-7 7 7-7 7 7', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.3', file: 'M14 3H7q-2 0-2 2v14q0 2 2 2h10q2 0 2-2V8zM14 3v5h5',
+  swap: 'M3 8h17l-4-4M21 16H4l4 4', open: 'M5 19 19 5M8 5h11v11', edit: 'm4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4', star: 'm12 2 3.1 6.5 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1z',
 };
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(ns, 'svg'); const path = document.createElementNS(ns, 'path');
@@ -70,10 +72,12 @@ function outcome(r, card) {
     default: return [notice(t().broken, 'alert'), button(t().again, () => submit(renew(card)), 'retry')];
   }
 }
+/** Кнопка разбора под источниками. У пустой выдачи и у вопроса, который не дошёл до сервера, разбирать нечего. */
+const result = (r, card) => el('div.result', null, outcome(r, card), r.id && r.sources?.length ? button(t().why, () => openWhy(r), 'info', '.why') : null);
 const starButton = (on, onclick) => el('button.star', { 'aria-label': on ? t().unstar : t().star, 'aria-pressed': String(on), onclick }, icon('star'));
 function cardView(card) {
   const live = ['searching', 'waiting'].includes(card.r.state);
-  return el('article', { 'data-state': card.r.state }, el('header', null, t().question, el('p', null, card.question)), el('div.result', null, outcome(card.r, card)),
+  return el('article', { 'data-state': card.r.state }, el('header', null, t().question, el('p', null, card.question)), result(card.r, card),
     card.saved === 'failed' ? [notice(t().unsaved, 'alert'), el('div.options', null, button(t().retry, () => store(card)))] : null,
     card.saved === 'full' ? [notice(t().full, 'alert'), el('div.options', null, button(t().openHistory, () => go('history')), button(t().retry, () => store(card)))] : null,
     card.starFailed ? notice(t().starFailed, 'alert') : null,
@@ -98,7 +102,7 @@ function drawHome() {
   $('first').replaceChildren(...(locked() ? [notice(inside ? x.closed : x.outside, 'alert')] : [
     el('aside', null, icon('info'), el('span', null, x.warning)),
     ...(state.keep ? [el('aside', null, icon('history'), el('span', null, x.storing))] : []),
-    el('h2', null, x.examples), el('div.list', null, x.example.map((q, i) => button(el('span', null, q), () => fill(q), ['photo', 'code', 'swap'][i])))]));
+    el('h2', null, x.examples), el('div.list', null, x.example.map((q, i) => button(el('span', null, q), () => fill(q), ['file', 'clock', 'swap'][i])))]));
   syncField();
 }
 /** Меняет одну карточку на месте. Если человек печатает ниже, поле не уезжает из-под пальцев. */
@@ -209,7 +213,7 @@ function drawHistory() {
 }
 function drawRecord() {
   const item = state.record; const r = item.record;
-  $('record').replaceChildren(...[state.problem && notice(t()[state.problem], 'alert'), item.starFailed && notice(t().starFailed, 'alert'), el('article', null, el('header', null, date(r.at), el('p', null, r.question)), el('div.result', null, outcome(r)),
+  $('record').replaceChildren(...[state.problem && notice(t()[state.problem], 'alert'), item.starFailed && notice(t().starFailed, 'alert'), el('article', null, el('header', null, date(r.at), el('p', null, r.question)), result(r),
     el('footer', null, el('div.actions', null, button(t().edit, () => edit(r.question), 'edit'), button(t().remove, () => removeOne(item), 'trash', '.danger')), starButton(item.star, () => toggleStar(item))))].filter(Boolean));
 }
 function drawSettings() {
@@ -243,20 +247,57 @@ async function clearAll() {
   catch { settle(); state.list = null; state.problem = 'removeFailed'; if (state.screen === 'history') openList(); else draw(); }
 }
 
+// ---- Разбор поиска ----
+/** Снимок из истории живёт дольше разбора, поэтому срок своего вопроса проверяем сами: через неделю сервер его уже не узнает. */
+function openWhy({ id, at }) {
+  state.why = { id, from: state.screen, tab: null, r: at && Date.now() - at >= DAY ? { state: 'expired' } : null, busy: false, error: false, open: new Set() };
+  go('explain'); if (!state.why.r) loadWhy(state.why);
+}
+async function loadWhy(w) {
+  if (w.busy) return; w.busy = true; w.error = false; const paint = () => { if (state.why === w && state.screen === 'explain') draw(); }; paint();
+  try { w.r = await call('explain', { id: w.id }); w.tab ??= w.r.method; } catch { w.error = true; }
+  w.busy = false; paint();
+}
+/** Раскрытые блоки помним: экран перерисовывается при смене вкладки и языка. */
+const more = (w, key, label, ...children) => el('details', { open: w.open.has(key), ontoggle: (e) => { w.open[e.target.open ? 'add' : 'delete'](key); } }, el('summary', null, label), children);
+function hitView(w, { s, place, change }) {
+  const x = t(); const { r, tab } = w; const own = tab === r.method; const known = ['answer', 'refusal'].includes(r.answer.state); const cited = r.answer.cited.includes(s.n);
+  const others = own && r.lists.bm25.length && r.lists.rrf ? METHODS.filter((m) => m !== r.method).map((m) => x.place(m, s[m]?.place, r.depth)).join(' · ') : null;
+  return el('article.hit', null, link(s, 'source', el('span', null, `${place}.`), el('span', { lang: 'en' }, breakable(s.title)), icon('open')),
+    el('p.marks', null, cited ? el('strong', null, x.cited(s.n)) : s.n ? (known ? x.sent : x.picked) : x.notSent, change && [el('br'), x.change[change.kind](change.was, r.depth)], others && [el('br'), others[0].toUpperCase() + others.slice(1)]),
+    el('p.excerpt', { lang: 'en' }, excerpt(s.text)), more(w, `text ${s.section}`, s.n ? x.fullSent : x.fullText, el('div.full', { lang: 'en' }, s.text)),
+    s.rrf && more(w, `score ${s.section}`, x.score, el('p', null, el('code', null, formula(s, r.k, state.lang))), el('p', null, `${['dense', 'bm25'].map((m) => x.place(m, s[m]?.place, r.depth)).join(', ').replace(/^./, (c) => c.toUpperCase())}. ${x.scoreInfo}`)));
+}
+function drawWhy() {
+  const x = t(); const w = state.why; const { r, tab } = w; const heading = el('h1', null, x.why); const problem = r && { closed: x.closed, invalid: x.whyInvalid, expired: x.whyExpired, unknown: x.whyUnknown }[r.state];
+  const failed = w.error && [notice(x.whyFailed, 'alert'), button(x.retry, () => loadWhy(w), 'retry')];
+  if (r?.state !== 'ready') return void $('explain').replaceChildren(...[heading, problem ? notice(problem, 'alert') : failed || notice(x.whyLoading, 'spinner')].flat());
+  const { answer, lists, times } = r; const verdict = answer.state === 'answer' && answer.cited.length ? x.usedIn([...answer.cited].sort((a, b) => a - b)) : x.verdict[answer.reason === 'limit' ? 'limit' : answer.state];
+  const tabs = METHODS.map((m) => el('button', { 'aria-pressed': String(m === tab), disabled: !lists[m], onclick: () => { w.tab = m; draw(); } }, x.tab[m], m === r.method && el('span', null, '✓')));
+  const gone = tab === r.method ? [] : dropped(r, tab); const time = (names, labels) => names.filter((n) => times[n] !== null).map((n) => el('div', null, el('dt', null, labels[n]), el('dd', null, x.ms(times[n]))));
+  $('explain').replaceChildren(...[heading, el('article', null, el('header', null, x.question, el('p', null, r.question)), el('p.verdict', null, `${x.by[r.method]} ${verdict}`), !lists.rrf && notice(x.noCompare, 'alert'), failed,
+    answer.state === 'waiting' && button(x.refresh, () => loadWhy(w), w.busy ? 'spinner' : 'retry', w.busy ? '.spinner' : '')),
+  el('div.tabs', null, tabs), el('p.about', null, x.about[tab], ' ', tab === r.method && lists.rrf && x.compared), !lists.bm25.length && tab !== 'dense' && notice(tab === 'bm25' ? x.noWords : x.sameList),
+  rows(r, tab).map((row) => hitView(w, row)), gone.length > 0 && el('article.gone', null, el('h2', null, x.dropped), gone.map((s) => link(s, 'source', el('span', { lang: 'en' }, breakable(s.title)), icon('open')))),
+  el('article.timing', null, more(w, 'time', x.timing, el('dl', null, time(Object.keys(x.step), answer.state === 'failed' ? { ...x.step, ...x.failedStep } : x.step)), lists.rrf && [el('h2', null, x.extra), el('dl', null, time(Object.keys(x.extraStep), x.extraStep))])), el('p.note', null, x.until(date(r.expires)))].flat().filter(Boolean));
+}
+
 // ---- Экраны и настройки ----
 const PARENT = { history: 'home', record: 'history', settings: 'history' }; const scrolls = {};
 const native = inside && app.isVersionAtLeast?.('6.1') ? app.BackButton : null; // кнопка Telegram, на Android она ловит и жест «Назад»
-const goBack = () => ($('dialog').open ? $('dialogCancel').click() : go(PARENT[state.screen] ?? 'home'));
+const goBack = () => ($('dialog').open ? $('dialogCancel').click() : go((state.screen === 'explain' ? state.why.from : PARENT[state.screen]) ?? 'home'));
 function go(screen) {
+  const from = state.screen;
   // Из ленты история открывается заново: её могли изменить с другого устройства
-  scrolls[state.screen] = scrollY; if (state.screen === 'home') state.list = null; state.problem = null; state.screen = screen; for (const id of ['home', 'history', 'record', 'settings']) $(id).hidden = id !== screen;
-  if (screen === 'record') scrolls.record = 0; draw(); scrollTo(0, scrolls[screen] ?? 0); if (native) native[screen === 'home' ? 'hide' : 'show'](); if (screen === 'history') openList();
+  scrolls[state.screen] = scrollY; if (state.screen === 'home') state.list = null; state.problem = null; state.screen = screen; for (const id of ['home', 'history', 'record', 'settings', 'explain']) $(id).hidden = id !== screen;
+  if (screen === 'explain' || (screen === 'record' && from !== 'explain')) scrolls[screen] = 0; draw(); // из разбора возвращаемся на то же место
+  scrollTo(0, scrolls[screen] ?? 0); if (native) native[screen === 'home' ? 'hide' : 'show'](); if (screen === 'history') openList();
 }
 function draw() {
   const x = t(); const home = state.screen === 'home'; document.documentElement.lang = state.lang; document.title = x.title;
   $('left').replaceChildren(icon(home ? 'history' : 'back'), home ? x.history : x.back); $('left').onclick = home ? () => go('history') : goBack; $('left').hidden = !home && Boolean(native) || !inside;
   document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang)));
-  if (home) drawHome(); else ({ history: drawHistory, record: drawRecord, settings: drawSettings })[state.screen]();
+  if (home) drawHome(); else ({ history: drawHistory, record: drawRecord, settings: drawSettings, explain: drawWhy })[state.screen]();
 }
 /** Настройки держим и на устройстве, чтобы не ждать облако при запуске. Главное значение в облаке. */
 const prefsKey = `prefs_${user?.id}`; const recalled = () => { try { return JSON.parse(memory.getItem(prefsKey)) ?? {}; } catch { return {}; } };
@@ -286,6 +327,7 @@ for (const name of ['online', 'offline']) addEventListener(name, () => { state.o
 theme(); if (inside) { adopt(recalled()); state.unsynced = Boolean(recalled().unsynced); } draw();
 if (inside) {
   app.ready(); app.expand?.(); app.onEvent?.('themeChanged', theme); native?.onClick(goBack);
+  const linked = new URLSearchParams(location.search).get('q'); if (linked !== null) openWhy({ id: linked }); // кнопка под ответом в чате
   // Настройки читаем до восстановления: при выключенной истории ответ сохранять нельзя
   const settings = ready().catch(() => {});
   call('result', {}).then((r) => { if (r.state === 'closed') { state.closed = true; drawHome(); } }).catch(() => {});

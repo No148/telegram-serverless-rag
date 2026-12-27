@@ -55,7 +55,7 @@ The Russian docs cover the [bot's design](docs/overview.md), [search and how it 
 
 ## What's next
 
-The bot already goes from a question in the chat to a short answer with links. Next is a Mini App that shows the same answers. After that, the 60 locked questions get their one run, and the third article will cover the results.
+The bot already goes from a question in the chat to a short answer with links, and a Mini App gives the same answers and keeps a history. Next is a screen that shows why the bot picked those sections: all three ranked lists for the same question, the text the model was given and how the merged score is calculated. It's written and tested locally, but not deployed yet. After that, the 60 locked questions get their one run, and the third article will cover the results.
 
 ## License
 

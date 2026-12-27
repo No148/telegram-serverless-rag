@@ -3,8 +3,8 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 
 export const sqlite = new DatabaseSync(':memory:'); export const kv = new Map();
-export const state = { fetch: null, enqueue: null, api: null, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, reads: null, hide: null, skip: 0 };
-// hide(ключ, настройки): true, если запись ещё не видна. reads: сюда пишем, какие чтения getMany были согласованными
+export const state = { fetch: null, enqueue: null, api: null, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, reads: null, hide: null, stale: null, skip: 0 };
+// hide(ключ, настройки): true, если запись ещё не видна. stale(ключ, настройки): прежнее значение, если чтение отстало. reads: сюда пишем, какие чтения getMany были согласованными
 export const ttls = new Map(); // срок последней записи ключа в секундах
 // skip: на сколько мс прыгают часы при каждом обращении к cache, чтобы не ждать настоящие 20 с
 const clock = Date.now; let ahead = 0; Date.now = () => clock() + ahead; export const jump = (ms) => { ahead += ms; };
@@ -16,7 +16,7 @@ globalThis.fakeSdk = {
   },
   cache: { async get() { ahead += state.skip; await new Promise((r) => setImmediate(r)); return null; } },
   kv: {
-    async get(k, o) { await state.kvGet?.(k, o); return !state.hide?.(k, o) && kv.has(k) ? copy(kv.get(k)) : null; },
+    async get(k, o) { await state.kvGet?.(k, o); const old = state.stale?.(k, o); if (old) return copy(old); return !state.hide?.(k, o) && kv.has(k) ? copy(kv.get(k)) : null; },
     async getMany(keys, o) { state.reads?.push(Boolean(o?.consistent)); return Promise.all(keys.map((k) => globalThis.fakeSdk.kv.get(k, o))); },
     async set(k, v, o) { if (!o?.ttl) throw new Error(`${k}: нужен срок хранения`); if (!/^[\w.:/-]{1,128}$/.test(k)) throw new Error('неверный ключ'); await state.kvSet?.(k); kv.set(k, copy(v)); ttls.set(k, o.ttl); return true; },
     async add(k, v, o) { if (!o?.ttl) throw new Error(`${k}: нужен срок хранения`); await state.kvAdd?.(k); if (kv.has(k)) return false; kv.set(k, copy(v)); ttls.set(k, o.ttl); return true; },
@@ -31,9 +31,9 @@ globalThis.fakeSdk = {
   api: new Proxy({}, { get: (_, method) => (p) => state.api(method, copy(p)) }),
   fetch: async (url, options) => { if (!state.fetch) throw new Error('сеть в локальной проверке закрыта'); return state.fetch(url, options); },
 };
-globalThis.fakeSecrets = { CLOUDFLARE_ACCOUNT_ID: 'acc', CLOUDFLARE_API_TOKEN: 'key', OWNER_ID: 7 };
+globalThis.fakeSecrets = { CLOUDFLARE_ACCOUNT_ID: 'acc', CLOUDFLARE_API_TOKEN: 'key', OWNER_ID: 7, SITE_URL: 'https://app1.example.com' };
 const module = (names, from) => ({ url: `data:text/javascript,${encodeURIComponent(`export const { ${names} } = ${from};`)}`, format: 'module', shortCircuit: true });
 registerHooks({ resolve: (name, ctx, next) => (name === 'sdk' ? module('db, cache, kv, tasks, api, fetch', 'globalThis.fakeSdk')
-  : name.endsWith('/secrets.js') ? module('CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, OWNER_ID', JSON.stringify(globalThis.fakeSecrets))
+  : name.endsWith('/secrets.js') ? module(Object.keys(globalThis.fakeSecrets).join(', '), JSON.stringify(globalThis.fakeSecrets))
   // ?closed: отдельная копия модулей, которая заново читает секреты
   : next(name.startsWith('.') && ctx.parentURL?.endsWith('?closed') ? `${name}?closed` : name, ctx)) });

@@ -581,6 +581,693 @@
    "result": {
     "state": "conflict"
    }
+  },
+  {
+   "name": "разбор",
+   "call": "explain",
+   "note": "Три списка по пять номеров из sections. Для вопроса из чата в times есть first, для приложения там null",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "ready",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "answer": {
+     "state": "answer",
+     "reason": null,
+     "cited": [
+      1
+     ]
+    },
+    "k": 60,
+    "depth": 20,
+    "lists": {
+     "dense": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "bm25": [
+      1,
+      5,
+      6,
+      2,
+      7
+     ],
+     "rrf": [
+      1,
+      2,
+      5,
+      4,
+      7
+     ]
+    },
+    "sections": [
+     {
+      "section": "api:sending-files",
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files",
+      "whole": true,
+      "chunks": [
+       101
+      ],
+      "text": "Available methods > Sending files\nThere are three ways to send files. If the file is already stored on Telegram servers, pass its file_id.\nProvide Telegram with an HTTP URL for the file to be sent. 5 MB max size for photos and 20 MB max for other types of content.",
+      "dense": {
+       "place": 1,
+       "score": 0.71,
+       "chunk": 101
+      },
+      "bm25": null,
+      "rrf": {
+       "place": 6,
+       "score": 0.01639344262295082,
+       "chunk": 101
+      }
+     },
+     {
+      "section": "api:sendphoto",
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto",
+      "whole": true,
+      "chunks": [
+       102,
+       103
+      ],
+      "text": "Available methods > sendPhoto\nUse this method to send photos.\nParameter | Type | Required | Description\nphoto | InputFile or String | Yes | Photo to send. The photo must be at most 10 MB in size.\nAvailable methods > sendPhoto\nParameter | Type | Required | Description\ncaption | String | Optional | Photo caption, 0-1024 characters after entities parsing",
+      "dense": {
+       "place": 2,
+       "score": 0.69,
+       "chunk": 102
+      },
+      "bm25": {
+       "place": 1,
+       "score": 9.4,
+       "chunk": 102
+      },
+      "rrf": {
+       "place": 1,
+       "score": 0.03252247488101534,
+       "chunk": 102
+      }
+     },
+     {
+      "section": "api:inputmediaphoto",
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto",
+      "whole": true,
+      "chunks": [
+       104
+      ],
+      "text": "Available methods > InputMediaPhoto\nRepresents a photo to be sent.",
+      "dense": {
+       "place": 3,
+       "score": 0.66,
+       "chunk": 104
+      },
+      "bm25": {
+       "place": 4,
+       "score": 5.2,
+       "chunk": 104
+      },
+      "rrf": {
+       "place": 2,
+       "score": 0.03149801587301587,
+       "chunk": 104
+      }
+     },
+     {
+      "section": "api:senddocument",
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument",
+      "whole": false,
+      "chunks": [
+       105
+      ],
+      "text": "Available methods > sendDocument\nUse this method to send general files. Bots can currently send files of any type of up to 50 MB in size.",
+      "dense": {
+       "place": 4,
+       "score": 0.64,
+       "chunk": 105
+      },
+      "bm25": null,
+      "rrf": {
+       "place": 8,
+       "score": 0.015625,
+       "chunk": 105
+      }
+     },
+     {
+      "section": "api:photosize",
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize",
+      "whole": true,
+      "chunks": [
+       106
+      ],
+      "text": "Available methods > PhotoSize\nThis object represents one size of a photo or a file / sticker thumbnail.",
+      "dense": {
+       "place": 5,
+       "score": 0.61,
+       "chunk": 106
+      },
+      "bm25": {
+       "place": 9,
+       "score": 3.1,
+       "chunk": 106
+      },
+      "rrf": {
+       "place": 4,
+       "score": 0.029877369007803793,
+       "chunk": 106
+      }
+     },
+     {
+      "section": "api:getfile",
+      "n": null,
+      "title": "getFile",
+      "url": "https://core.telegram.org/bots/api#getfile",
+      "whole": false,
+      "chunks": [
+       107
+      ],
+      "text": "Available methods > getFile\nUse this method to get basic information about a file and prepare it for downloading. For the moment, bots can download files of up to 20 MB in size.",
+      "dense": {
+       "place": 8,
+       "score": 0.55,
+       "chunk": 107
+      },
+      "bm25": {
+       "place": 2,
+       "score": 8.8,
+       "chunk": 107
+      },
+      "rrf": {
+       "place": 3,
+       "score": 0.030834914611005692,
+       "chunk": 107
+      }
+     },
+     {
+      "section": "api:setchatphoto",
+      "n": null,
+      "title": "setChatPhoto",
+      "url": "https://core.telegram.org/bots/api#setchatphoto",
+      "whole": false,
+      "chunks": [
+       108
+      ],
+      "text": "Available methods > setChatPhoto\nUse this method to set a new profile photo for the chat.",
+      "dense": null,
+      "bm25": {
+       "place": 3,
+       "score": 6,
+       "chunk": 108
+      },
+      "rrf": {
+       "place": 7,
+       "score": 0.015873015873015872,
+       "chunk": 108
+      }
+     },
+     {
+      "section": "api:file",
+      "n": null,
+      "title": "File",
+      "url": "https://core.telegram.org/bots/api#file",
+      "whole": false,
+      "chunks": [
+       109
+      ],
+      "text": "Available methods > File\nThis object represents a file ready to be downloaded.",
+      "dense": {
+       "place": 12,
+       "score": 0.5,
+       "chunk": 109
+      },
+      "bm25": {
+       "place": 5,
+       "score": 4.9,
+       "chunk": 109
+      },
+      "rrf": {
+       "place": 5,
+       "score": 0.029273504273504274,
+       "chunk": 109
+      }
+     }
+    ],
+    "times": {
+     "embed": 132,
+     "search": 41,
+     "first": 318,
+     "model": 1460,
+     "total": 1910,
+     "bm25": 23,
+     "rrf": 0
+    }
+   }
+  },
+  {
+   "name": "разбор до ответа",
+   "call": "explain",
+   "note": "Списки уже есть, итога модели ещё нет",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "ready",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
+    "lang": "ru",
+    "method": "dense",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "answer": {
+     "state": "waiting",
+     "reason": null,
+     "cited": []
+    },
+    "k": 60,
+    "depth": 20,
+    "lists": {
+     "dense": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "bm25": [
+      1,
+      5,
+      6,
+      2,
+      7
+     ],
+     "rrf": [
+      1,
+      2,
+      5,
+      4,
+      7
+     ]
+    },
+    "sections": [
+     {
+      "section": "api:sending-files",
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files",
+      "whole": true,
+      "chunks": [
+       101
+      ],
+      "text": "Available methods > Sending files\nThere are three ways to send files. If the file is already stored on Telegram servers, pass its file_id.\nProvide Telegram with an HTTP URL for the file to be sent. 5 MB max size for photos and 20 MB max for other types of content.",
+      "dense": {
+       "place": 1,
+       "score": 0.71,
+       "chunk": 101
+      },
+      "bm25": null,
+      "rrf": {
+       "place": 6,
+       "score": 0.01639344262295082,
+       "chunk": 101
+      }
+     },
+     {
+      "section": "api:sendphoto",
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto",
+      "whole": true,
+      "chunks": [
+       102,
+       103
+      ],
+      "text": "Available methods > sendPhoto\nUse this method to send photos.\nParameter | Type | Required | Description\nphoto | InputFile or String | Yes | Photo to send. The photo must be at most 10 MB in size.\nAvailable methods > sendPhoto\nParameter | Type | Required | Description\ncaption | String | Optional | Photo caption, 0-1024 characters after entities parsing",
+      "dense": {
+       "place": 2,
+       "score": 0.69,
+       "chunk": 102
+      },
+      "bm25": {
+       "place": 1,
+       "score": 9.4,
+       "chunk": 102
+      },
+      "rrf": {
+       "place": 1,
+       "score": 0.03252247488101534,
+       "chunk": 102
+      }
+     },
+     {
+      "section": "api:inputmediaphoto",
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto",
+      "whole": true,
+      "chunks": [
+       104
+      ],
+      "text": "Available methods > InputMediaPhoto\nRepresents a photo to be sent.",
+      "dense": {
+       "place": 3,
+       "score": 0.66,
+       "chunk": 104
+      },
+      "bm25": {
+       "place": 4,
+       "score": 5.2,
+       "chunk": 104
+      },
+      "rrf": {
+       "place": 2,
+       "score": 0.03149801587301587,
+       "chunk": 104
+      }
+     },
+     {
+      "section": "api:senddocument",
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument",
+      "whole": false,
+      "chunks": [
+       105
+      ],
+      "text": "Available methods > sendDocument\nUse this method to send general files. Bots can currently send files of any type of up to 50 MB in size.",
+      "dense": {
+       "place": 4,
+       "score": 0.64,
+       "chunk": 105
+      },
+      "bm25": null,
+      "rrf": {
+       "place": 8,
+       "score": 0.015625,
+       "chunk": 105
+      }
+     },
+     {
+      "section": "api:photosize",
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize",
+      "whole": true,
+      "chunks": [
+       106
+      ],
+      "text": "Available methods > PhotoSize\nThis object represents one size of a photo or a file / sticker thumbnail.",
+      "dense": {
+       "place": 5,
+       "score": 0.61,
+       "chunk": 106
+      },
+      "bm25": {
+       "place": 9,
+       "score": 3.1,
+       "chunk": 106
+      },
+      "rrf": {
+       "place": 4,
+       "score": 0.029877369007803793,
+       "chunk": 106
+      }
+     },
+     {
+      "section": "api:getfile",
+      "n": null,
+      "title": "getFile",
+      "url": "https://core.telegram.org/bots/api#getfile",
+      "whole": false,
+      "chunks": [
+       107
+      ],
+      "text": "Available methods > getFile\nUse this method to get basic information about a file and prepare it for downloading. For the moment, bots can download files of up to 20 MB in size.",
+      "dense": {
+       "place": 8,
+       "score": 0.55,
+       "chunk": 107
+      },
+      "bm25": {
+       "place": 2,
+       "score": 8.8,
+       "chunk": 107
+      },
+      "rrf": {
+       "place": 3,
+       "score": 0.030834914611005692,
+       "chunk": 107
+      }
+     },
+     {
+      "section": "api:setchatphoto",
+      "n": null,
+      "title": "setChatPhoto",
+      "url": "https://core.telegram.org/bots/api#setchatphoto",
+      "whole": false,
+      "chunks": [
+       108
+      ],
+      "text": "Available methods > setChatPhoto\nUse this method to set a new profile photo for the chat.",
+      "dense": null,
+      "bm25": {
+       "place": 3,
+       "score": 6,
+       "chunk": 108
+      },
+      "rrf": {
+       "place": 7,
+       "score": 0.015873015873015872,
+       "chunk": 108
+      }
+     },
+     {
+      "section": "api:file",
+      "n": null,
+      "title": "File",
+      "url": "https://core.telegram.org/bots/api#file",
+      "whole": false,
+      "chunks": [
+       109
+      ],
+      "text": "Available methods > File\nThis object represents a file ready to be downloaded.",
+      "dense": {
+       "place": 12,
+       "score": 0.5,
+       "chunk": 109
+      },
+      "bm25": {
+       "place": 5,
+       "score": 4.9,
+       "chunk": 109
+      },
+      "rrf": {
+       "place": 5,
+       "score": 0.029273504273504274,
+       "chunk": 109
+      }
+     }
+    ],
+    "times": {
+     "embed": 132,
+     "search": 41,
+     "first": null,
+     "model": null,
+     "total": null,
+     "bm25": 23,
+     "rrf": 0
+    }
+   }
+  },
+  {
+   "name": "разбор без вектора",
+   "call": "explain",
+   "note": "Поиск шёл по словам. dense и rrf посчитать нельзя",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "ready",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
+    "lang": "ru",
+    "method": "bm25",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "answer": {
+     "state": "answer",
+     "reason": null,
+     "cited": [
+      1
+     ]
+    },
+    "k": 60,
+    "depth": 20,
+    "lists": {
+     "dense": null,
+     "bm25": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "rrf": null
+    },
+    "sections": [
+     {
+      "section": "api:sendphoto",
+      "n": 1,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto",
+      "whole": true,
+      "chunks": [
+       102,
+       103
+      ],
+      "text": "Available methods > sendPhoto\nUse this method to send photos.\nParameter | Type | Required | Description\nphoto | InputFile or String | Yes | Photo to send. The photo must be at most 10 MB in size.\nAvailable methods > sendPhoto\nParameter | Type | Required | Description\ncaption | String | Optional | Photo caption, 0-1024 characters after entities parsing",
+      "dense": null,
+      "bm25": {
+       "place": 1,
+       "score": 9.4,
+       "chunk": 102
+      },
+      "rrf": null
+     },
+     {
+      "section": "api:getfile",
+      "n": 2,
+      "title": "getFile",
+      "url": "https://core.telegram.org/bots/api#getfile",
+      "whole": false,
+      "chunks": [
+       107
+      ],
+      "text": "Available methods > getFile\nUse this method to get basic information about a file and prepare it for downloading. For the moment, bots can download files of up to 20 MB in size.",
+      "dense": null,
+      "bm25": {
+       "place": 2,
+       "score": 8.8,
+       "chunk": 107
+      },
+      "rrf": null
+     },
+     {
+      "section": "api:setchatphoto",
+      "n": 3,
+      "title": "setChatPhoto",
+      "url": "https://core.telegram.org/bots/api#setchatphoto",
+      "whole": false,
+      "chunks": [
+       108
+      ],
+      "text": "Available methods > setChatPhoto\nUse this method to set a new profile photo for the chat.",
+      "dense": null,
+      "bm25": {
+       "place": 3,
+       "score": 6,
+       "chunk": 108
+      },
+      "rrf": null
+     },
+     {
+      "section": "api:inputmediaphoto",
+      "n": 4,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto",
+      "whole": true,
+      "chunks": [
+       104
+      ],
+      "text": "Available methods > InputMediaPhoto\nRepresents a photo to be sent.",
+      "dense": null,
+      "bm25": {
+       "place": 4,
+       "score": 5.2,
+       "chunk": 104
+      },
+      "rrf": null
+     },
+     {
+      "section": "api:file",
+      "n": 5,
+      "title": "File",
+      "url": "https://core.telegram.org/bots/api#file",
+      "whole": false,
+      "chunks": [
+       109
+      ],
+      "text": "Available methods > File\nThis object represents a file ready to be downloaded.",
+      "dense": null,
+      "bm25": {
+       "place": 5,
+       "score": 4.9,
+       "chunk": 109
+      },
+      "rrf": null
+     }
+    ],
+    "times": {
+     "embed": 1503,
+     "search": 19,
+     "first": 1700,
+     "model": 1500,
+     "total": 3300,
+     "bm25": null,
+     "rrf": null
+    }
+   }
+  },
+  {
+   "name": "разбор истёк",
+   "call": "explain",
+   "note": "Свой вопрос старше суток",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "state": "expired"
+   }
+  },
+  {
+   "name": "разбор недоступен",
+   "call": "explain",
+   "note": "Чужой или несуществующий вопрос, различить нельзя",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "state": "unknown"
+   }
+  },
+  {
+   "name": "неверная ссылка",
+   "call": "explain",
+   "note": "ID не того вида",
+   "input": {
+    "id": "17"
+   },
+   "result": {
+    "state": "invalid"
+   }
   }
  ]
 }
