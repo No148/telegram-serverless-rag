@@ -24,8 +24,8 @@ export async function embedQuestion(question) {
   });
   return parseVector(r.status, await r.text());
 }
-/** sources: результат buildContext. Если дневной лимит исчерпан, бросает ошибку с limited. */
-export async function generate(question, sources) {
-  const messages = messagesFor(question, sources); const { url, options } = llmRequest(MODEL, messages, { account, token });
+/** sources: результат buildContext. lang: язык ответа. Если дневной лимит исчерпан, бросает ошибку с limited. */
+export async function generate(question, sources, lang) {
+  const messages = messagesFor(question, sources, lang); const { url, options } = llmRequest(MODEL, messages, { account, token });
   return spend(ceiling(MODEL, messages), async () => { const r = await fetch(url, options); return parseCompletion(MODEL, r.status, await r.text()); });
 }

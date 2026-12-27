@@ -308,6 +308,16 @@ const LIST = (r) => r.sources.map((s) => s.url); const plain = ({ id: _, at, exp
   for (let i = 0; i < 2; i++) { await write('Как?'); ids.push(id, (await app('Как?')).id); } const failedNow = () => ids.filter((q) => kv.get(`ans:${q}`)?.reason === 'limit').length; const all = Promise.all(queued.splice(0).map(([, input]) => task(input))); await until(() => failedNow() === 2); assert.equal(models(), 2); assert.equal(spent(), LIMIT); open(); await all;
   assert.equal(models(), 2); assert.equal(spent(), from + 2 * 118); assert.equal(ids.filter((q) => kv.get(`ans:${q}`).status === 'answer').length, 2);
 }
+{ // Endpoints Mini App: автора берём только из данных Telegram, поля user и channel из запроса не действуют
+  const [send, look, seek] = await Promise.all(['ask', 'result', 'find'].map(async (name) => (await import(`${T}endpoints/${name}.js`)).default)); const as = (user) => ({ initData: { user: { id: user } } });
+  world(); setSpent(0); const a = await send({ key: 'e1', text: 'Как?', user: 8, channel: 'chat' }, as(7)); assert.equal(a.state, 'waiting'); assert.equal(a.id, idOf('app', 'e1')); await answerNow();
+  assert.deepEqual([(await look({ id: a.id }, as(7))).state, (await look({ id: a.id }, as(7))).question], ['answer', 'Как?']); assert.deepEqual(await seek({ key: 'e1' }, as(7)), await look({ id: a.id }, as(7)));
+  const n = calls.length; for (const r of [send({ key: 'e2', text: 'Как?', user: 7 }, as(8)), look({ id: a.id, user: 7 }, as(8)), seek({ key: 'e1' }, as(8))]) assert.deepEqual(await r, { state: 'closed' }); assert.deepEqual(await look({}, as(7)), { state: 'unknown' }); assert.equal(calls.length, n);
+  // Язык: один идентификатор получает язык интерфейса, остальные вопросы свой. В чате интерфейса нет
+  for (const [text, ui, want, name] of [['sendPhoto', 'ru', 'ru', 'Russian'], ['sendPhoto', 'en', 'en', 'English'], ['sendPhoto', undefined, 'en', 'English'], ['sendPhoto', 'constructor', 'en', 'English'], ['How to send?', 'ru', 'en', 'English'], ['Как?', 'en', 'ru', 'Russian']]) {
+    let asked; world({ model: (body) => { asked = body.messages[1].content; return ok('STATUS: answer\nДа [1].'); } }); const r = await send({ key: `l${text.length}${ui}`, text, ui }, as(7)); assert.equal(r.lang, want, `${text} ${ui}`); await answerNow(); assert.ok(asked.endsWith(`Reply in ${name}.`), `${text} ${ui}`);
+  }
+}
 console.log('Общий сервис, два канала: проверено');
 // Примеры для Mini App: у каждого те же поля, типы, состояние и причина, что у настоящего ответа сервиса
 { const { examples } = JSON.parse(fs.readFileSync(path.join(HERE, 'examples.json'), 'utf8')); let k = 0; const key = () => `example-${++k}`;

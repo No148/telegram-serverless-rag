@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/reply.mjs && node test/bot.mjs",
+    "test": "node test/reply.mjs && node test/app.mjs && node test/bot.mjs",
+    "test:browser": "node test/browser.mjs",
     "deploy": "tgcloud push",
     "status": "tgcloud status"
   },

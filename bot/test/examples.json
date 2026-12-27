@@ -12,6 +12,7 @@
    "result": {
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "waiting",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -57,6 +58,7 @@
    "result": {
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "waiting",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -102,6 +104,7 @@
    "result": {
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "waiting",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": null,
     "ver": 1,
@@ -124,6 +127,7 @@
      1,
      2
     ],
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -170,6 +174,7 @@
     "state": "answer",
     "text": "Нет, для отправки по ссылке файл слишком большой.",
     "cited": [],
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -218,6 +223,7 @@
     "cited": [
      1
     ],
+    "question": "How do I send a photo?",
     "lang": "en",
     "method": "bm25",
     "ver": 1,
@@ -251,6 +257,7 @@
     "cited": [
      1
     ],
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -295,6 +302,7 @@
    "result": {
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "empty",
+    "question": "Как это?",
     "lang": "ru",
     "method": "bm25",
     "ver": 1,
@@ -314,6 +322,7 @@
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "failed",
     "reason": "limit",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -358,6 +367,7 @@
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "failed",
     "reason": "model",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -402,6 +412,7 @@
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "failed",
     "reason": "queue",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -446,6 +457,7 @@
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "failed",
     "reason": "interrupted",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": "dense",
     "ver": 1,
@@ -491,6 +503,7 @@
     "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
     "state": "failed",
     "reason": "search",
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
     "lang": "ru",
     "method": null,
     "ver": 1,

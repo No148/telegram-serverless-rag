@@ -23,13 +23,15 @@ export const SYSTEM = `You answer developers' questions about the Telegram Bot A
 /** Вопрос с кириллицей считаем русским, остальные английскими. */
 export const languageOf = (text) => (/[а-яё]/i.test(text) ? 'ru' : 'en');
 const NAMES = { ru: 'Russian', en: 'English' };
+/** Язык ответа. По одному слову без кириллицы, например sendPhoto, язык не определить: берём язык интерфейса, если он известен. */
+export const replyLanguage = (text, ui) => (typeof ui === 'string' && Object.hasOwn(NAMES, ui) && /^[^\sа-яё]+$/i.test(text.trim()) ? ui : languageOf(text));
 
-/** sources: результат buildContext. */
-export function messagesFor(question, sources) {
+/** sources: результат buildContext. lang: язык ответа. */
+export function messagesFor(question, sources, lang = languageOf(question)) {
   if (typeof question !== 'string' || !question.trim()) throw new Error('нужен текст вопроса');
   if (!sources.length) throw new Error('нет ни одного источника, модель вызывать незачем');
   const excerpts = sources.map((s) => `[${s.n}]\n${s.text}`).join('\n\n');
-  return [{ role: 'system', content: SYSTEM }, { role: 'user', content: `EXCERPTS\n\n${excerpts}\n\nQUESTION\n\n${question}\n\nReply in ${NAMES[languageOf(question)]}.` }];
+  return [{ role: 'system', content: SYSTEM }, { role: 'user', content: `EXCERPTS\n\n${excerpts}\n\nQUESTION\n\n${question}\n\nReply in ${NAMES[lang]}.` }];
 }
 export function llmRequest(model, messages, { account, token }) {
   const m = Object.hasOwn(LLMS, model) ? LLMS[model] : null;

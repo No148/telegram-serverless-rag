@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проба хранилищ</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/style.css">
+<style>
+  button { margin-bottom: 4px; }
+  section { margin-bottom: 20px; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; user-select: all; }
+  #status { white-space: pre-line; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Проба хранилищ</h1>
+  <p class="hint" id="env"></p>
+  <section>
+    <h2>Что нашлось при открытии</h2>
+    <ul id="found" style="list-style:none;margin:0;padding:0;display:grid;gap:8px"><li>Читаю…</li></ul>
+  </section>
+  <p id="status" class="notice" role="status">Готово к проверке.</p>
+  <section id="steps">
+    <button type="button" data-step="cloud">Проверить облако</button>
+    <p class="hint">Около минуты, не закрывайте страницу.</p>
+    <button type="button" data-step="close">Записать и закрыть</button>
+    <p class="hint">Страница закроется сама.</p>
+    <button type="button" data-step="clean">Очистить историю</button>
+    <p class="hint">Снимок для завтрашней проверки останется.</p>
+  </section>
+  <details><summary>Последний отчёт</summary><button type="button" id="resend">Отправить ещё раз</button><pre id="report"></pre></details>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
