@@ -67,7 +67,9 @@ function outcome(r, card) {
     case 'late': return [notice(t().late), button(t().check, () => recheck(card), 'retry'), s.length ? sections(t().found, s) : null];
     case 'unsent': return [notice(t().unsent, 'alert'), button(t().again, () => submit(card), 'retry')];
     case 'missing': return notice(t().missing, 'alert');
-    case 'failed': if (s.length) return [r.reason === 'limit' ? notice(t().limit(localReset()), 'clock') : notice(t().failed, 'alert'), words, sections(t().found, s)];
+    case 'failed':
+      if (r.reason === 'personal') return notice(t().personal(localReset()), 'clock');
+      if (s.length) return [r.reason === 'limit' ? notice(t().limit(localReset()), 'clock') : notice(t().failed, 'alert'), words, sections(t().found, s)];
     // без разделов: поиск сломался. Новая отправка получает новый ключ
     default: return [notice(t().broken, 'alert'), button(t().again, () => submit(renew(card)), 'retry')];
   }
@@ -290,7 +292,7 @@ function drawWhy() {
     answer.state === 'waiting' && button(x.refresh, () => loadWhy(w), w.busy ? 'spinner' : 'retry', w.busy ? '.spinner' : '')),
   el('div.tabs', null, tabs), el('p.about', null, x.about[tab], ' ', tab === r.method && lists.rrf && x.compared), !lists.bm25.length && tab !== 'dense' && notice(tab === 'bm25' ? x.noWords : x.sameList),
   rows(r, tab).map((row) => hitView(w, row)), gone.length > 0 && el('article.gone', null, el('h2', null, x.dropped), gone.map((s) => link(s, 'source', el('span', { lang: 'en' }, breakable(s.title)), icon('open')))),
-  el('article.timing', null, more(w, 'time', x.timing, el('dl', null, time(Object.keys(x.step), answer.state === 'failed' ? { ...x.step, ...x.failedStep } : x.step)), lists.rrf && [el('h2', null, x.extra), el('dl', null, time(Object.keys(x.extraStep), x.extraStep))])), el('p.note', null, x.until(date(r.expires)))].flat().filter(Boolean));
+  el('article.timing', null, more(w, 'time', x.timing, el('dl', null, time(Object.keys(x.step), answer.state === 'failed' ? { ...x.step, ...x.failedStep } : x.step)), r.method === 'dense' && [el('h2', null, x.extra), el('dl', null, time(Object.keys(x.extraStep), x.extraStep))])), el('p.note', null, x.until(date(r.expires)))].flat().filter(Boolean));
 }
 
 // ---- Экраны и настройки ----

@@ -1,7 +1,7 @@
 // Проверочный модуль для scripts/check.mjs. На платформу попадает только на время запуска: лежит вне tgcloud/, поэтому push его не выкладывает.
 // Работает с настоящими kv, очередью и чатом владельца. ID пользователя наружу не возвращает.
 import { api, kv, tasks } from 'sdk';
-import { DAY_LIMIT, dayKey, spend } from '../lib/budget.js';
+import { DAY_LIMIT, QUESTIONS_PER_DAY, dayKey, questionKey, spend, takeQuestion } from '../lib/budget.js';
 import { receive, send } from '../lib/chat.js';
 import { buildContext } from '../lib/context.js';
 import { now } from '../lib/clock.js';
@@ -69,6 +69,14 @@ const steps = {
     const all = await Promise.allSettled(Array.from({ length: n }, () => spend(most, async () => { await pause(500); return { neurons: most }; })));
     return { passed: all.filter((r) => r.status === 'fulfilled').length, limited: all.filter((r) => r.reason?.limited).length };
   },
+  // Только синтетические сутки. Рабочий счётчик владельца не трогаем.
+  async personal({ day, next }) {
+    const at = Date.parse(`${testDay(day)}T12:00:00Z`); const tomorrow = Date.parse(`${testDay(next)}T12:00:00Z`);
+    const key = questionKey(owner, at);
+    await kv.set(key, QUESTIONS_PER_DAY - 1, TTL);
+    const pair = await Promise.all([takeQuestion(owner, at), takeQuestion(owner, at)]);
+    return { allowed: pair.filter(Boolean).length, blocked: !(await takeQuestion(owner, at)), reset: await takeQuestion(owner, tomorrow) };
+  },
   async counter({ day }) { return { units: await counter(`spent:${testDay(day)}`) }; },
   /** Резерв, фактический расход, неизвестный расход, исчерпанный лимит Cloudflare. */
   async settle({ day }) {
@@ -93,7 +101,7 @@ const steps = {
     return { ans: r.ans, neurons: r.log.neurons ?? null, state: seen.state, reason: seen.reason, sources: seen.sources?.length, units: await counter(key) };
   },
   async clean({ ids, days }) {
-    const keys = [...ids.flatMap((id) => [`q:${id}`, `own:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`]), ...days.map((d) => `spent:${testDay(d)}`)];
+    const keys = [...ids.flatMap((id) => [`q:${id}`, `own:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`]), ...days.flatMap((d) => [`spent:${testDay(d)}`, questionKey(owner, Date.parse(`${testDay(d)}T12:00:00Z`))])];
     let gone = 0; for (let i = 0; i < keys.length; i += 20) gone += (await Promise.all(keys.slice(i, i + 20).map((k) => kv.delete(k)))).filter(Boolean).length;
     return { gone };
   },

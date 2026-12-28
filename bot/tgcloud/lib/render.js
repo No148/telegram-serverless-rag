@@ -7,6 +7,7 @@ const TEXT = {
     start: 'Задайте вопрос о Telegram Bot API по-русски или по-английски, и я отвечу по официальной документации со ссылками на разделы.\n\nСначала пришлю найденные разделы, через несколько секунд заменю их коротким ответом.\n\nВопрос уходит во внешний сервис Cloudflare Workers AI: там работают модели поиска и ответа. Не присылайте токены и личные данные. Модель может ошибиться, проверяйте ответ по ссылке.',
     textOnly: 'Напишите вопрос текстом, например: что делать, если бот получил retry_after?',
     tooLong: 'Вопрос слишком длинный. Сократите его до 1000 знаков.',
+    personal: 'Вы исчерпали личный лимит вопросов в чате и Mini App. Новые вопросы доступны с 00:00 UTC.',
     broken: 'Не получилось обработать вопрос. Попробуйте ещё раз.',
     nothing: 'Ничего не нашлось. Добавьте имя метода или код ошибки, например retry_after или 429.',
     noDense: 'Поиск по смыслу сейчас недоступен, искал только по словам.',
@@ -19,6 +20,7 @@ const TEXT = {
     start: 'Ask a question about the Telegram Bot API in English or Russian, and I will answer from the official docs with links to the sections.\n\nFirst I send the sections I found, then replace them with a short answer in a few seconds.\n\nYour question goes to an external service, Cloudflare Workers AI, which runs the search and answer models. Do not send tokens or personal data. The model can be wrong, so check the answer against the link.',
     textOnly: 'Send your question as text, for example: what should I do about retry_after?',
     tooLong: 'The question is too long. Please keep it under 1000 characters.',
+    personal: 'You’ve reached your daily question limit across chat and the Mini App. You can ask again at 00:00 UTC.',
     broken: 'Something went wrong with this question. Please try again.',
     nothing: 'Nothing found. Add a method name or an error code, for example retry_after or 429.',
     noDense: 'Search by meaning is unavailable right now, so I only matched words.',
@@ -62,5 +64,5 @@ export function answer(lang, reply, sources) {
 /** Итог вопроса для чата. ans: запись ans:<id>. Прежняя версия хранила в ней готовые html и plain. */
 export function final({ lang, sources, method }, ans) {
   if (ans.text?.html) return ans.text;
-  return ans.status === 'failed' ? (ans.reason === 'limit' ? limited : failed)(lang, sources, { semantic: method === 'dense' }) : answer(lang, ans, sources);
+  return ans.status === 'failed' ? (ans.reason === 'limit' ? limited : failed)(lang, sources, { semantic: method !== 'bm25' }) : answer(lang, ans, sources);
 }

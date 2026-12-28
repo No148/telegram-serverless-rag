@@ -8,6 +8,14 @@ export const DAY_LIMIT = 9000; // нейронов из 10 000 бесплатн�
 const UNIT = 100;              // счётчик целый, в сотых долях нейрона
 const KEEP = { ttl: 2 * 86400 };
 
+export const QUESTIONS_PER_DAY = 10;
+export const questionKey = (user, ms) => `questions:${user}:${new Date(ms).toISOString().slice(0, 10)}`;
+/** Один счётчик на оба канала. Сверх лимита тоже считаем попытки, запросы моделей не делаем. */
+export async function takeQuestion(user, ms) {
+  const count = await kv.incr(questionKey(user, ms), 1, KEEP);
+  return Number.isSafeInteger(count) && count > 0 && count <= QUESTIONS_PER_DAY;
+}
+
 const limited = () => Object.assign(new Error('дневной лимит исчерпан'), { limited: true });
 /** Cloudflare сообщает, что бесплатный лимит аккаунта кончился раньше нашего: его расходуют и эксперименты.
  *  Статус и текст вместе, по https://developers.cloudflare.com/workers-ai/platform/errors/: 429 бывает и при нехватке мощностей. */

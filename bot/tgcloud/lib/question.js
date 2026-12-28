@@ -8,7 +8,8 @@ import { embedQuestion, generate } from './cloudflare.js';
 import { SECTIONS, buildContext } from './context.js';
 import { replyLanguage } from './llm_request.js';
 import { parseReply } from './reply.js';
-import { DEPTH } from './rrf.js';
+import { takeQuestion } from './budget.js';
+import { DEPTH, fuseSections } from './rrf.js';
 import { activeVersion, chunksFor, dense, lexical } from './search.js';
 import { hexText } from './sha.js';
 import { DAY_MS, brief, decide, decision, own, peek, question, reserve, retry, save } from './store.js';
@@ -78,10 +79,11 @@ async function queue(id, q, about) {
 async function search(version, text, log) {
   const start = await now(); const e = await withDeadline(embedQuestion(text), EMBED_MS); const semantic = Boolean(e.value);
   log.embed = (await now()) - start; if (!semantic) log.embedError = e.timeout ? 'тайм-аут' : brief(e.error);
-  // Двадцать разделов нужны разбору. Модели и пользователю идут первые пять
-  const list = semantic ? await dense(version, e.value, DEPTH) : await lexical(version, text, DEPTH);
+  // Сохраняем исходные места для разбора и итоговую пятёрку для модели.
+  const [words, meaning] = await Promise.all([lexical(version, text, DEPTH), semantic ? dense(version, e.value, DEPTH) : null]);
+  const list = meaning ? fuseSections(words, meaning).slice(0, SECTIONS).map((x) => [x.section, x.score, x.chunk]) : words;
   const sources = list.length ? buildContext(list, await chunksFor(version.ver, list.slice(0, SECTIONS))).map(({ n, section, title, url, whole, chunks }) => ({ n, section, title, url, whole, chunks })) : [];
-  log.search = (await now()) - start - log.embed; return { method: semantic ? 'dense' : 'bm25', list, sources, took: { embed: log.embed, search: log.search } };
+  log.search = (await now()) - start - log.embed; return { method: semantic ? 'rrf' : 'bm25', ...(semantic && { words, meaning }), list, sources, took: { embed: log.embed, search: log.search } };
 }
 
 /** Задать вопрос. user: автор, подтверждённый Telegram. ui: язык интерфейса, ru или en, нужен только вопросу из одного идентификатора. key: ключ отправки, повтор с ним возвращает прежний вопрос (repeated) и ничего не запускает.
@@ -100,7 +102,14 @@ export async function ask({ user, channel, key, text, ui, chatId }, about = {}) 
     const old = await retry(() => question(id)); if (old && old.question !== asked) return { state: 'conflict' };
     return { ...(await look(id, user, true)), repeated: true };
   }
-  try { Object.assign(q, await search(version, asked, log)); }
+  try {
+    // Только победитель reserve тратит квоту. Не повторяем incr при сбое связи.
+    if (!(await takeQuestion(user, at))) {
+      const ans = failed('personal'); await decide(id, q, ans, Date.now() + spare(), 50);
+      return view(id, q, ans);
+    }
+    Object.assign(q, await search(version, asked, log));
+  }
   catch (e) { await fail('search'); throw e; }
   if (!q.sources.length) { await withDeadline(save(id, q), spare()); return view(id, q); }
 

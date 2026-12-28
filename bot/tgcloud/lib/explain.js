@@ -1,5 +1,5 @@
 // Разбор поиска для автора вопроса: три выдачи, фрагменты, расчёт RRF и время этапов. Модели не вызывает.
-// Список, по которому бот отвечал, берём из записи. BM25 считаем заново: он зависит только от вопроса и версии корпуса.
+// Список, по которому бот отвечал, берём из записи. Для прежнего dense восстанавливаем BM25 по версии корпуса.
 import { kv } from 'sdk';
 import { allowed } from './access.js';
 import { now } from './clock.js';
@@ -27,10 +27,11 @@ export async function explain({ user, id }) {
   // Вопросы до появления разбора хранят только пять разделов. Убрать условие, когда новая версия проработает сутки
   const version = await versionOf(q.ver); if (!version || (q.method === 'dense' && q.list.length <= SECTIONS)) return is('expired');
 
-  const start = await now(); const semantic = q.method === 'dense';
-  const bm25 = semantic ? await lexical(version, q.question, DEPTH) : q.list; const middle = await now();
-  const fused = semantic ? fuseSections(bm25, q.list) : null; const end = await now();
-  const ranks = { dense: semantic ? places(q.list) : null, bm25: places(bm25), rrf: fused && places(fused.map((x) => [x.section, x.score, x.chunk])) };
+  const start = await now(); const legacy = q.method === 'dense';
+  const dense = legacy ? q.list : q.meaning;
+  const bm25 = legacy ? await lexical(version, q.question, DEPTH) : q.words ?? q.list; const middle = await now();
+  const fused = dense ? fuseSections(bm25, dense) : null; const end = await now();
+  const ranks = { dense: dense ? places(dense) : null, bm25: places(bm25), rrf: fused && places(fused.map((x) => [x.section, x.score, x.chunk])) };
 
   const top = Object.fromEntries(Object.entries(ranks).map(([name, all]) => [name, all && [...all.keys()].slice(0, SECTIONS)]));
   const names = [...new Set([...q.sources.map((s) => s.section), ...Object.values(top).flatMap((x) => x ?? [])])];
@@ -46,7 +47,7 @@ export async function explain({ user, id }) {
   return {
     id, state: 'ready', question, lang, method, ver, at, expires, answer: { state, reason, cited }, k: K, depth: DEPTH,
     lists: Object.fromEntries(Object.entries(top).map(([name, all]) => [name, all && all.map((s) => names.indexOf(s))])), sections,
-    // Время в мс. null: этапа не было или он ещё не записан в журнал. bm25 и rrf в ответ не входят, их посчитали сейчас
-    times: { embed: q.took?.embed ?? null, search: q.took?.search ?? null, first: first?.total ?? null, model: reason === 'limit' ? null : answer?.model ?? null, total: answer?.total ?? null, bm25: semantic ? middle - start : null, rrf: semantic ? end - middle : null },
+    // Время в мс. null: этапа не было или он ещё не записан в журнал. Время сравнения отдельно показываем только для прежнего dense.
+    times: { embed: q.took?.embed ?? null, search: q.took?.search ?? null, first: first?.total ?? null, model: reason === 'limit' ? null : answer?.model ?? null, total: answer?.total ?? null, bm25: legacy ? middle - start : null, rrf: legacy ? end - middle : null },
   };
 }

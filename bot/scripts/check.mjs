@@ -56,6 +56,8 @@ await part('watch', 'постановка сторожей', async () => {
 const seeded = Date.now();
 
 await part('limit', 'дневной лимит', async () => {
+  const personal = await run('personal', { day: day(1), next: day(2) });
+  check('личный лимит: одно место на два запроса, следующие сутки открыты', personal.allowed === 1 && personal.blocked && personal.reset, personal);
   const runs = await Promise.all([1, 2, 3, 4].map(() => run('rush', { day: day(1), n: 5, most: 900 }))); const passed = runs.reduce((s, r) => s + r.passed, 0); const limited = runs.reduce((s, r) => s + r.limited, 0); const { units } = await run('counter', { day: day(1) });
   check('лимит: 20 вопросов по 900 из 4 запусков, прошло 10, счётчик ровно 9000', passed === 10 && limited === 10 && units === 900000, { passed, limited, neurons: units / 100 });
   const s = await run('settle', { day: day(2) });
@@ -90,7 +92,7 @@ await part('app', 'второй канал', async () => {
 
 await part('why', 'разбор поиска', async () => {
   const key = `check-why-${tag}`; const { id } = await run('idOf', { channel: 'app', key }); ids.push(id); const asked = await run('ask', { key, text: 'Как отправить фото через sendPhoto по ссылке?' });
-  const early = await run('why', { id }); check('разбор: открывается сразу после вопроса, списки на месте', early.r.state === 'ready' && early.r.lists.dense?.length === 5 && early.r.lists.rrf?.length === 5, { state: early.r.state, answer: early.r.answer?.state, method: early.r.method });
+  const early = await run('why', { id }); check('разбор: открывается сразу после вопроса, списки на месте', early.r.state === 'ready' && early.r.method === 'rrf' && early.r.lists.dense?.length === 5 && early.r.lists.rrf?.length === 5, { state: early.r.state, answer: early.r.answer?.state, method: early.r.method });
   await until(() => run('state', { id }), (x) => x.answer, 30000); const seen = []; for (let i = 0; i < 10; i++) seen.push(await run('why', { id })); const { r } = seen[0]; const ms = seen.map((x) => x.ms);
   check('разбор: десять открытий, каждое до 500 мс', seen.every((x) => x.r.state === 'ready') && ms.every((x) => x < 500), { ms, bm25: seen.map((x) => x.r.times?.bm25) });
   check('разбор: список совпал с источниками ответа, тексты и время на месте', r.filled && JSON.stringify(r.sent) === JSON.stringify(asked.sources.map((s) => s.url)) && r.times.total > 0 && r.times.model > 0, { answer: r.answer, times: r.times });

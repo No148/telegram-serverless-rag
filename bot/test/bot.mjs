@@ -10,7 +10,7 @@ import { load, prepare } from '../scripts/import.mjs';
 import { vectorSet } from '../../experiments/iteration-0/scripts/real_import.mjs';
 
 const T = '../tgcloud/'; const HERE = path.dirname(fileURLToPath(import.meta.url)); const EXP = path.join(HERE, '../../experiments');
-const { default: corpus } = await import(`${T}tasks/corpus.js`); const { default: task } = await import(`${T}tasks/answer.js`); const { default: handler } = await import(`${T}handlers/message.js`); const { default: logs } = await import(`${T}tasks/log.js`); const { default: watcher } = await import(`${T}tasks/watch.js`); const { DAY_LIMIT, ceiling, dayKey } = await import(`${T}lib/budget.js`);
+const { default: corpus } = await import(`${T}tasks/corpus.js`); const { default: task } = await import(`${T}tasks/answer.js`); const { default: handler } = await import(`${T}handlers/message.js`); const { default: logs } = await import(`${T}tasks/log.js`); const { default: watcher } = await import(`${T}tasks/watch.js`); const { DAY_LIMIT, QUESTIONS_PER_DAY, questionKey, takeQuestion, ceiling, dayKey } = await import(`${T}lib/budget.js`);
 const { DIM, activeVersion, chunksFor, dense, lexical } = await import(`${T}lib/search.js`); const { decode } = await import(`${T}lib/corpus.js`); const { buildContext } = await import(`${T}lib/context.js`);
 const sha = (x) => createHash('sha256').update(x).digest('hex'); const one = (sql) => Object.values(sqlite.prepare(sql).get())[0];
 
@@ -46,6 +46,7 @@ const ok = (text, finish = 'stop') => ({ status: 200, text: async () => JSON.str
 const vector = (i) => ({ status: 200, text: async () => JSON.stringify({ success: true, result: { data: [[...vec(i)]] } }) }); const hang = () => new Promise(() => {}); const down = () => ({ status: 500, text: async () => '{}' });
 /** Модели и Telegram для одного вопроса. По умолчанию всё исправно. */
 function world({ embed = () => vector(299), model = () => ok('STATUS: answer\nUse `send_photo` [1].'), enqueue = async () => {}, api = () => {} } = {}) {
+  kv.delete(questionKey(7, Date.now())); // независимый сценарий
   calls = []; queued = []; guards = []; Object.assign(state, { skip: 0, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, reads: null, hide: null, stale: null });
   state.fetch = async (url, o) => { calls.push(url.includes('/ai/run/') ? 'embed' : 'model'); return (url.includes('/ai/run/') ? embed : model)(JSON.parse(o.body), url); };
   state.enqueue = async (...job) => { calls.push('enqueue'); await enqueue(job[0]); (job[0] === 'watch' ? guards : queued).push(job); };
@@ -192,7 +193,7 @@ assert.equal(await ask({ model: problem(429, USED_UP) }), 0); assert.match(last(
 // Похожие ошибки исчерпанием не считаем: резерв остаётся, про лимит не пишем
 for (const model of [problem(503, 'Unable to calculate neurons'), problem(429, 'Unable to calculate neurons'), problem(429, 'Capacity temporarily exceeded, please try again.'), problem(503, USED_UP), problem(500, 'daily free allocation lookup failed'), () => { throw new Error(USED_UP); }]) { assert.equal(await ask({ model }), hold); assert.match(last().text, FAILED); }
 // Счётчик недоступен: модель не вызываем. Не записалась только поправка: ответ доставлен, остаётся резерв
-world(); state.kvIncr = () => { throw new Error('UNAVAILABLE'); }; await write('Как?'); await answerNow(); assert.equal(models(), 0); assert.match(last().text, FAILED);
+world(); state.kvIncr = (k) => { if (k.startsWith('spent:')) throw new Error('UNAVAILABLE'); }; await write('Как?'); await answerNow(); assert.equal(models(), 0); assert.match(last().text, FAILED);
 world(); setSpent(0); state.kvIncr = (k, delta) => { if (delta < 0) throw new Error('UNAVAILABLE'); }; await write('Как?'); await answerNow(); assert.match(last().text, ANSWER); assert.equal(spent(), hold);
 // Поправка зависла: готовый ответ её не ждёт
 world(); setSpent(0); state.kvIncr = (k, delta) => (delta < 0 ? hang() : null); await write('Как?'); await answerNow(); assert.match(last().text, ANSWER);
@@ -202,10 +203,31 @@ console.log('Дневной лимит: проверено');
 const service = await import(`${T}lib/question.js`); const ME = { user: 7 }; let keys = 0;
 const app = (text, key = `app-${++keys}`, about) => service.ask({ ...ME, channel: 'app', key, text }, about); const read = (q) => service.result({ ...ME, id: q }); const findKey = (key, channel = 'app') => service.find({ ...ME, channel, key });
 const LIST = (r) => r.sources.map((s) => s.url); const plain = ({ id: _, at, expires, ...r }) => { assert.equal(expires - at, 86400e3); return r; };
+{ // Из двух одновременных вопросов с одним свободным местом только один вызывает эмбеддинг.
+  world(); setSpent(0);
+  const key = questionKey(7, Date.now()); for (let i = 1; i < QUESTIONS_PER_DAY; i++) assert.equal(await takeQuestion(7, Date.now()), true);
+  const [, a] = await Promise.all([write('Как?'), app('Как?', 'race-limit')]);
+  const b = await read(id);
+  assert.deepEqual([a.state, b.state].sort(), ['failed', 'waiting']);
+  assert.equal((a.state === 'failed' ? a : b).reason, 'personal');
+  assert.equal(names().filter((x) => x === 'embed').length, 1); assert.equal(queued.length, 1);
+  assert.equal((await app('Как?', 'race-limit')).repeated, true); await findKey('race-limit');
+  assert.equal(kv.get(key), QUESTIONS_PER_DAY + 1); assert.equal(spent(), 0);
+  await write('Как?'); assert.match(last().text, /личный лимит.*00:00 UTC/);
+  const refused = await app('How?', 'over-limit');
+  assert.equal(refused.reason, 'personal'); assert.deepEqual(await read(refused.id), refused);
+  assert.equal(queued.length, 1); assert.equal(ttls.get(key), 172800);
+  assert.equal(await takeQuestion(8, Date.now()), true);
+  assert.equal(await takeQuestion(7, Date.now() + 86400e3), true);
+  const { default: check } = await import('../scripts/check_cloud.js');
+  assert.deepEqual(await check({ step: 'personal', day: '2001-01-01', next: '2001-01-02' }), { allowed: 1, blocked: true, reset: true });
+  world(); state.kvIncr = () => { throw new Error('kv'); };
+  await assert.rejects(app('Как?', 'quota-down'), /kv/); assert.equal(names().includes('embed'), false);
+}
 { // При одинаковых ответах моделей оба канала дают одинаковые разделы, источники и состояния. Чат получает сообщения, приложение нет
   const none = () => ok('STATUS: none\nВ разделах этого нет.'); const noTasks = async () => { throw new Error('INTERNAL'); }; const setup = () => setSpent(0);
   for (const [name, text, options, want, more = {}] of [
-    ['точный запрос', 'send_photo', {}, 'answer', { cited: [1], method: 'dense', lang: 'en' }], ['своими словами', 'Как отправить картинку?', {}, 'answer', { cited: [1], lang: 'ru' }],
+    ['точный запрос', 'send_photo', {}, 'answer', { cited: [1], method: 'rrf', lang: 'en' }], ['своими словами', 'Как отправить картинку?', {}, 'answer', { cited: [1], lang: 'ru' }],
     ['источник не назван', 'Как?', { model: () => ok('STATUS: answer\nДа.') }, 'answer', { cited: [] }], ['статуса нет', 'Как?', { model: () => ok('Да [2].') }, 'answer', { cited: [2] }],
     ['нехватка доказательств', 'Как?', { model: none }, 'refusal', { text: 'В разделах этого нет.', cited: [] }],
     ['нет вектора', 'send word42', { embed: down }, 'answer', { method: 'bm25' }], ['вектор завис', 'send word42', { embed: hang, skip: 100 }, 'answer', { method: 'bm25' }],
@@ -333,14 +355,19 @@ const urls = (r, name) => r.lists[name]?.map((i) => r.sections[i].section); cons
   world(); await write('How?'); assert.deepEqual(button(first()), site('en')); world({ embed: down }); await write('Как это?'); assert.equal(button(last()), undefined); await write('/start'); assert.equal(button(last()), undefined);
 }
 { // Разбор показывает список, по которому бот отвечал, и ровно тот текст, который получила модель. Модели и запись не нужны
-  let asked; world({ model: (body) => { asked = body.messages[1].content; return ok('STATUS: answer\nДа [1] [3].'); } }); setSpent(0); const a = await app('Как send word42?'); assert.equal(kv.get(`own:${a.id}`), 7); assert.equal(ttls.get(`own:${a.id}`), 7 * 86400); assert.equal(kv.get(`q:${a.id}`).list.length, 20);
+  let asked; world({ model: (body) => { asked = body.messages[1].content; return ok('STATUS: answer\nДа [1] [3].'); } }); setSpent(0); const a = await app('Как send word42?'); assert.equal(kv.get(`own:${a.id}`), 7); assert.equal(ttls.get(`own:${a.id}`), 7 * 86400); assert.equal(kv.get(`q:${a.id}`).meaning.length, 20);
   let r = await why(a.id); assert.deepEqual([r.state, r.answer, r.times.model, r.times.total], ['ready', { state: 'waiting', reason: null, cited: [] }, null, null]); assert.equal(r.lists.dense.length, 5); // ответ ещё готовится, а списки уже есть
   await answerNow(); const n = calls.length; state.kvSet = state.kvAdd = () => { throw new Error('чтение не пишет'); }; r = await why(a.id); state.kvSet = state.kvAdd = null; assert.equal(calls.length, n);
-  assert.deepEqual([r.question, r.method, r.answer, r.expires - r.at, r.k, r.depth], ['Как send word42?', 'dense', { state: 'answer', reason: null, cited: [1, 3] }, 86400e3, 60, 20]);
-  assert.deepEqual(r.lists.dense.map((i) => r.sections[i].url), LIST(a)); assert.deepEqual(r.lists.dense.map((i) => r.sections[i].n), [1, 2, 3, 4, 5]); for (const x of r.sections.filter((s) => s.n)) assert.ok(asked.includes(`[${x.n}]\n${x.text}\n\n`), x.title);
-  const exact = r.sections[r.lists.bm25[0]]; assert.deepEqual([exact.section, exact.n, exact.title, exact.text, exact.bm25.place, exact.rrf.place], ['api:s21', null, 'Section 21', 'Types > Section 21\nsend photo word42', 1, exact.rrf.place]);
+  assert.deepEqual([r.question, r.method, r.answer, r.expires - r.at, r.k, r.depth], ['Как send word42?', 'rrf', { state: 'answer', reason: null, cited: [1, 3] }, 86400e3, 60, 20]);
+  assert.deepEqual(r.lists.rrf.map((i) => r.sections[i].url), LIST(a)); assert.deepEqual(r.lists.rrf.map((i) => r.sections[i].n), [1, 2, 3, 4, 5]); for (const x of r.sections.filter((s) => s.n)) assert.ok(asked.includes(`[${x.n}]\n${x.text}\n\n`), x.title);
+  const exact = r.sections[r.lists.bm25[0]]; assert.deepEqual([exact.section, exact.n, exact.title, exact.text, exact.bm25.place, exact.rrf.place], ['api:s21', 5, 'Section 21', 'Types > Section 21\nsend photo word42\nTypes > Section 21\nsend photo word43', 1, 5]);
   for (const x of r.sections) assert.ok(Math.abs(x.rrf.score - (x.dense ? 1 / (60 + x.dense.place) : 0) - (x.bm25 ? 1 / (60 + x.bm25.place) : 0)) < 1e-12); assert.deepEqual(r.lists.rrf.map((i) => r.sections[i].rrf.place), [1, 2, 3, 4, 5]);
-  for (const k of ['embed', 'search', 'model', 'total', 'bm25', 'rrf']) assert.ok(r.times[k] >= 0 && Number.isFinite(r.times[k]), k);
+  for (const k of ['embed', 'search', 'model', 'total']) assert.ok(r.times[k] >= 0 && Number.isFinite(r.times[k]), k);
+  assert.equal(r.times.rrf, null); assert.equal(r.times.bm25, null);
+  // Разбор старого ответа по смыслу доступен и после обновления.
+  const prev = kv.get(`q:${a.id}`); const before = buildContext(prev.meaning, await chunksFor(prev.ver, prev.meaning.slice(0, 5)));
+  kv.set(`q:${a.id}`, { ...prev, method: 'dense', list: prev.meaning, sources: before, words: undefined, meaning: undefined });
+  const legacy = await why(a.id); assert.equal(legacy.method, 'dense'); assert.equal(legacy.lists.dense.length, 5); assert.ok(Number.isFinite(legacy.times.bm25));
   // Чат: то же, плюс время первого сообщения
   world(); await write('Как?'); await answerNow(); r = await why(id); assert.ok(r.times.first >= 0 && r.times.first !== null); assert.equal(r.answer.state, 'answer');
   // Слов вопроса в документации нет: «вместе» повторяет поиск по смыслу
@@ -364,7 +391,7 @@ const urls = (r, name) => r.lists[name]?.map((i) => r.sections[i].section); cons
   state.stale = (k) => (k === `q:${a.id}` ? reserved : null); assert.deepEqual(await why(a.id), { state: 'unknown' }); state.stale = null; state.reads = null;
   const q = kv.get(`q:${a.id}`); jump(q.expires - Date.now() - 5000); assert.equal((await why(a.id)).state, 'ready'); jump(5001); assert.deepEqual(await why(a.id), { state: 'expired' }); kv.delete(`q:${a.id}`); assert.deepEqual(await why(a.id), { state: 'expired' }); kv.delete(`own:${a.id}`); assert.deepEqual(await why(a.id), { state: 'unknown' });
   // Вопрос прежней версии хранит пять разделов: сравнивать нечего
-  world(); const old = await app('Как?'); kv.set(`q:${old.id}`, { ...kv.get(`q:${old.id}`), list: kv.get(`q:${old.id}`).list.slice(0, 5) }); assert.deepEqual(await why(old.id), { state: 'expired' });
+  world(); const old = await app('Как?'); kv.set(`q:${old.id}`, { ...kv.get(`q:${old.id}`), method: 'dense', list: kv.get(`q:${old.id}`).meaning.slice(0, 5) }); assert.deepEqual(await why(old.id), { state: 'expired' });
   // own не записался или завис: ответ от этого не зависит
   for (const bad of [() => { throw new Error('kv'); }, hang]) { world(); setSpent(0); state.kvSet = (k) => (k.startsWith('own:') ? bad() : null); const r = await app('Как?'); assert.equal(r.state, 'waiting'); await answerNow(); assert.equal((await read(r.id)).state, 'answer'); }
 }
@@ -381,6 +408,13 @@ console.log('Разбор поиска: проверено');
   const shape = (x) => (Array.isArray(x) ? (x.length ? [shape(x[0])] : []) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((f) => [f, ['state', 'reason', 'method', 'lang'].includes(f) ? x[f] : shape(x[f])])) : typeof x);
   const settled = async (options, text = 'Как?') => { world(options); setSpent(0); const r = await app(text, key()); await answerNow(); return read(r.id); };
   const says = (text) => ({ model: () => ok(text) }); const fresh = (text = 'Как?', name = key()) => { world(); setSpent(0); return app(text, name); };
+  // Старые карточки dense всё ещё должны открываться после обновления.
+  const oldWhy = async (qid) => {
+    const q = kv.get(`q:${qid}`); const list = q.meaning;
+    const sources = buildContext(list, await chunksFor(q.ver, list.slice(0, 5)));
+    kv.set(`q:${qid}`, { ...q, method: 'dense', list, sources, words: undefined, meaning: undefined });
+    return why(qid);
+  };
   const real = {
     'принят': () => fresh(), 'повтор отправки': async () => { const name = key(); await fresh('Как?', name); return app('Как?', name); },
     'поиск ещё идёт': async () => { const name = key(); world({ embed: hang }); app('Как?', name); await until(() => names().includes('embed')); return findKey(name); },
@@ -391,7 +425,7 @@ console.log('Разбор поиска: проверено');
     'поиск сломался': async () => { const name = key(); world(); sqlite.exec('ALTER TABLE vectors RENAME TO gone'); await assert.rejects(app('Как?', name)); sqlite.exec('ALTER TABLE gone RENAME TO vectors'); return findKey(name); },
     'неизвестен': () => read(sha('нет').slice(0, 32)), 'доступ закрыт': () => service.ask({ user: 8, channel: 'app', key: key(), text: 'Как?' }), 'пустой вопрос': () => fresh('  '), 'длинный вопрос': () => fresh('я'.repeat(1001)), 'неверный ключ': () => fresh('Как?', 'a:b'),
     'ключ занят': async () => { const name = key(); await fresh('Как?', name); return app('Другой?', name); },
-    'разбор': async () => { world(says('STATUS: answer\nДа [1].')); setSpent(0); await write('Как send word42?'); await answerNow(); return why(id); }, 'разбор до ответа': async () => why((await fresh('Как send word42?')).id),
+    'разбор': async () => { world(says('STATUS: answer\nДа [1].')); setSpent(0); await write('Как send word42?'); await answerNow(); return oldWhy(id); }, 'разбор до ответа': async () => oldWhy((await fresh('Как send word42?')).id),
     'разбор без вектора': async () => { world({ embed: down, ...says('STATUS: answer\nДа [1].') }); setSpent(0); await write('Как send word42?'); await answerNow(); return why(id); },
     'разбор истёк': async () => { const r = await fresh(); kv.delete(`q:${r.id}`); return why(r.id); }, 'разбор недоступен': () => why(sha('нет').slice(0, 32)), 'неверная ссылка': () => why('17'),
   };
@@ -420,6 +454,7 @@ else {
     const { questions } = loadQuestions(path.join(EXP, 'iteration-1/data/dev.jsonl')); const want = Object.fromEntries(Object.entries({ dense: 'iteration-2/results/dev/bge.jsonl', bm25: 'iteration-2/results/dev/bm25.jsonl', rrf: 'iteration-3/results/dev/rrf.jsonl' }).map(([k, f]) => [k, new Map(rows(f).map((r) => [r.id, (r.top ?? r.list.map((x) => [x.section, x.score, x.chunk])).slice(0, k === 'rrf' ? 40 : 20)]))])); let checked = 0; const empty = [];
     for (const q of questions) {
       world({ embed: () => ({ status: 200, text: async () => JSON.stringify({ success: true, result: { data: [[...cached(LOCAL, 'bge', 'query', q.question)]] } }) }) }); const { id: asked } = await app(q.question); const r = await why(asked); assert.equal(r.state, 'ready', q.id);
+      assert.equal(r.method, 'rrf'); assert.deepEqual(kv.get(`q:${asked}`).list.map(([s, , c]) => [s, c]), want.rrf.get(q.id).slice(0, 5).map(([s, , c]) => [s, c]));
       for (const name of ['dense', 'bm25', 'rrf']) { const list = want[name].get(q.id); assert.deepEqual(urls(r, name), list.slice(0, 5).map((x) => x[0]), `${q.id} ${name}`);
         for (const x of r.sections) { const at = list.findIndex((y) => y[0] === x.section); if (at < 0) { assert.equal(x[name], null, `${q.id} ${name}`); continue; } assert.deepEqual([x[name].place, x[name].chunk], [at + 1, list[at][2]], `${q.id} ${name}`); assert.ok(Math.abs(x[name].score - list[at][1]) < 1e-9, `${q.id} ${name} ${x[name].score - list[at][1]}`); } }
       if (!r.lists.bm25.length) empty.push(q.id); checked++; if (process.env.EXPLAIN_OUT) fs.writeFileSync(path.join(process.env.EXPLAIN_OUT, `${q.id}.json`), JSON.stringify(r));

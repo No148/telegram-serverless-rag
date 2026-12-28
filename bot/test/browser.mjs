@@ -12,7 +12,7 @@ const { examples } = JSON.parse(fs.readFileSync(path.join(HERE, 'examples.json')
 const cloud = {}; const calls = []; let S = {}; const asked = new Map(); let seq = 0;
 function api(n, i, u) {
   calls.push([n, i]); if (S.closed) return { state: 'closed' }; if (S.down) return { net: 1 };
-  const see = (q) => { const age = Date.now() - q.at; const base = { id: q.id, question: q.text, lang: 'ru', method: 'dense', ver: 1, at: q.at, expires: q.at + 864e5, sources: ex('ответ').sources }; if (age < (S.ready ?? 1500)) return { ...base, state: 'waiting' }; const e = { ...ex(S.end ?? 'ответ') }; delete e.id; delete e.question; delete e.at; delete e.expires; return { ...base, ...(S.text && { text: S.text }), ...e, ...(S.text && { text: S.text }) }; };
+  const see = (q) => { const age = Date.now() - q.at; const base = { id: q.id, question: q.text, lang: 'ru', method: 'dense', ver: 1, at: q.at, expires: q.at + 864e5, sources: ex('ответ').sources }; if (age < (S.ready ?? 1500)) return { ...base, state: 'waiting' }; const e = { ...(S.result ?? ex(S.end ?? 'ответ')) }; delete e.id; delete e.question; delete e.at; delete e.expires; return { ...base, ...(S.text && { text: S.text }), ...e, ...(S.text && { text: S.text }) }; };
   if (n === 'explain') return S.why ? (typeof S.why === 'string' ? ex(S.why) : S.why) : { ...ex('разбор'), id: i.id };
   if (n === 'ask') { let q = asked.get(u + i.key); if (!q) { q = { id: (++seq).toString(16).padStart(32, 'a'), at: Date.now(), text: i.text, u }; asked.set(u + i.key, q); } if (S.lost) return { net: 1 }; return see(q); }
   const q = n === 'find' ? asked.get(u + i.key) : [...asked.values()].find((x) => x.id === i.id && x.u === u); return q ? see(q) : { state: 'unknown' };
@@ -69,6 +69,9 @@ try {
     await ev("localStorage.setItem('pending_21', JSON.stringify([{ key: 'nope', at: Date.now() - 1e6 }]))"); await go('?u=21'); await until(has('Последний вопрос не найден')); assert.equal(count('ask'), 2);
   }
   if (part === 'errors') {
+    S = { result: { state: 'failed', reason: 'personal', sources: [] }, ready: 0 };
+    await go('?u=30'); await type('Вопрос'); await send(); await until(has('личный лимит'));
+    assert.ok(await ev(has('00:00 UTC'))); assert.ok(!(await ev(has('Отправить снова'))));
     for (const [end, text] of [['ответ без источника', 'В ответе нет ссылок'], ['поиск только по словам', 'только по словам'], ['ничего не найдено', 'Ничего не нашлось'], ['лимит исчерпан', '00:00 UTC'], ['модель не ответила', 'Подготовить ответ не удалось'], ['поиск сломался', 'Поиск не сработал']]) { S = { end, ready: 0 }; await go('?u=31'); await type('Вопрос'); await send(); await until(has(text), end); await shot(`e-${end}`); }
     S = { ready: 0 }; await click('Отправить снова'); await until(has(NO)); const keys = calls.filter((c) => c[0] === 'ask').slice(-2).map((c) => c[1].key); assert.notEqual(keys[0], keys[1]);
     S = { cloud: 'fail', ready: 0 }; await go('?u=32'); await type('Не сохранится'); await send(); await until(has('Не сохранено')); assert.match(await device(), /key\\"/); await shot('unsaved'); S = { ready: 0 }; await click('Повторить'); await until("document.querySelector('.star')", 'сохранено'); assert.equal(await device(), '{}');
@@ -141,6 +144,9 @@ try {
     S = fail('limit', null); await go(`?u=73&q=${ID}`); await until(has('Лимит ответов был исчерпан')); assert.deepEqual(await times(), ['Вектор вопроса', 'Поиск разделов', 'До завершения']); S = fail('model', 20000); await go(`?u=73&q=${ID}`); await until(has('Подготовить ответ не удалось')); assert.deepEqual(await times(), ['Вектор вопроса', 'Поиск разделов', 'Ожидание модели', 'До завершения']);
     S = {}; await go(`?u=73&q=${ID}`); await until(has('Ответ ссылается')); assert.deepEqual((await times()).slice(-2), ['Ответ модели', 'До готового ответа']); S = { end: 'ничего не найдено', ready: 0 }; await go('?u=74'); await type('Пусто'); await send(); await until(has('Ничего не нашлось')); assert.equal(await ev("document.querySelectorAll('.why').length"), 0);
     const evil = ex('разбор'); evil.sections[0].title = '<img src=x onerror="window.hacked=1">'; evil.sections[0].url = 'javascript:window.hacked=1'; evil.question = '<b>x</b>'; S = { why: evil }; await go(`?u=73&q=${ID}`); await until("document.querySelector('.hit')"); assert.equal(await ev('window.hacked'), undefined); assert.equal(await ev("document.querySelector('.hit .source').href"), 'https://core.telegram.org/');
+    S = { why: { ...empty, method: 'rrf' } }; await go(`?u=73&q=${ID}`); await until(has('Поиск по смыслу и по словам.'));
+    assert.match(await ev("document.querySelector('#explain .tabs [aria-pressed=true]').textContent"), /^Вместе/);
+    await times(); assert.ok(!(await ev(has('Для сравнения, в ответ не входит'))));
     // Настоящие разборы для просмотра: WHY=папка, её заполняет EXPLAIN_OUT=папка node test/bot.mjs
     if (process.env.WHY) for (const name of ['dev-014', 'dev-002', 'dev-007']) { S = { why: JSON.parse(fs.readFileSync(path.join(process.env.WHY, `${name}.json`), 'utf8')) }; await go(`?u=73&q=${ID}&tg&theme=${name === 'dev-002' ? 'dark' : 'light'}`); await until("document.querySelector('.hit')"); for (const x of ['По смыслу', 'По словам', 'Вместе']) { await tab(x); await shot(`${name}-${x}`); } }
   }

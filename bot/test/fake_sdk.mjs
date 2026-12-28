@@ -22,7 +22,7 @@ globalThis.fakeSdk = {
     async add(k, v, o) { if (!o?.ttl) throw new Error(`${k}: нужен срок хранения`); await state.kvAdd?.(k); if (kv.has(k)) return false; kv.set(k, copy(v)); ttls.set(k, o.ttl); return true; },
     async incr(k, delta = 1, o = {}) {
       if (!Number.isInteger(delta)) throw new TypeError('delta'); if (o.create === false && 'ttl' in o) throw new TypeError('ttl'); await state.kvIncr?.(k, delta);
-      if (!kv.has(k)) { if (o.create === false) return null; if (!o.ttl) throw new Error(`${k}: нужен срок хранения`); }
+      if (!kv.has(k)) { if (o.create === false) return null; if (!o.ttl) throw new Error(`${k}: нужен срок хранения`); ttls.set(k, o.ttl); }
       kv.set(k, (kv.get(k) ?? 0) + delta); return kv.get(k);
     },
     async entries({ prefix }) { return { entries: [...kv].filter(([k]) => k.startsWith(prefix)), cursor: null }; },
@@ -35,5 +35,7 @@ globalThis.fakeSecrets = { CLOUDFLARE_ACCOUNT_ID: 'acc', CLOUDFLARE_API_TOKEN: '
 const module = (names, from) => ({ url: `data:text/javascript,${encodeURIComponent(`export const { ${names} } = ${from};`)}`, format: 'module', shortCircuit: true });
 registerHooks({ resolve: (name, ctx, next) => (name === 'sdk' ? module('db, cache, kv, tasks, api, fetch', 'globalThis.fakeSdk')
   : name.endsWith('/secrets.js') ? module(Object.keys(globalThis.fakeSecrets).join(', '), JSON.stringify(globalThis.fakeSecrets))
+  // CLI запускает проверку как tasks/check внутри tgcloud.
+  : ctx.parentURL?.endsWith('/scripts/check_cloud.js') && name.startsWith('../') ? next('../tgcloud/' + name.slice(3), ctx)
   // ?closed: отдельная копия модулей, которая заново читает секреты
   : next(name.startsWith('.') && ctx.parentURL?.endsWith('?closed') ? `${name}?closed` : name, ctx)) });
