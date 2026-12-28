@@ -105,10 +105,21 @@ function drawHome() {
     el('h2', null, x.examples), el('div.list', null, x.example.map((q, i) => button(el('span', null, q), () => fill(q), ['file', 'clock', 'swap'][i])))]));
   syncField();
 }
-/** Меняет одну карточку на месте. Если человек печатает ниже, поле не уезжает из-под пальцев. */
+const tall = (node) => node.getBoundingClientRect().height; // точнее offsetHeight, который округляет
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Плавно сжимает карточку от прежней высоты до содержимого. Если содержимое выше, высота меняется сразу. */
+function shrink(node, from) {
+  node.style.minHeight = ''; const to = tall(node);
+  if (from > to && !calm.matches) node.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: 'ease-out' });
+}
+const typing = () => document.activeElement === $('text') && $('text').value.trim() !== '';
+/** Меняет одну карточку на месте. Если человек печатает ниже, поле не уезжает из-под пальцев: высоту ожидания оставляем, пока он не закончит. */
 function drawCard(card) {
   const anchor = document.activeElement === $('text') ? $('text') : null; const before = anchor?.getBoundingClientRect().top;
-  const next = cardView(card); if (card.node?.isConnected) { next.style.minHeight = card.node.dataset.state === 'waiting' ? `${card.node.offsetHeight}px` : card.node.style.minHeight; card.node.replaceWith(next); } else $('feed').append(next);
+  const next = cardView(card); const old = card.node?.isConnected ? card.node : null;
+  const from = old && (old.dataset.state === 'waiting' || old.style.minHeight || old.getAnimations().length) ? tall(old) : 0; // карточку могут перерисовать и посреди сжатия
+  if (old) old.replaceWith(next); else $('feed').append(next);
+  if (from) { if (typing()) next.style.minHeight = `${from}px`; else shrink(next, from); }
   card.node = next; drawHome(); if (anchor) scrollBy(0, anchor.getBoundingClientRect().top - before);
 }
 function fill(text) { $('text').value = text; syncField(); $('text').focus(); }
@@ -316,11 +327,13 @@ const theme = () => { document.documentElement.dataset.theme = app?.colorScheme 
 
 document.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
 $('text').addEventListener('input', syncField);
+// Поле отпустили: убираем запас высоты. Ждём, чтобы кнопка под пальцем не сдвинулась до нажатия
+$('text').addEventListener('blur', () => setTimeout(() => { if (!typing()) state.cards.forEach(({ node }) => { if (node?.style.minHeight) shrink(node, tall(node)); }); }, 300));
 // На компьютере Enter отправляет, Shift+Enter переносит строку. На телефоне Enter всегда перенос
 $('text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); $('composer').requestSubmit(); } });
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault(); syncField(); if ($('send').disabled) return;
-  const card = { key: crypto.randomUUID(), question: $('text').value.trim(), saved: null }; $('text').value = ''; submit(card); card.node.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const card = { key: crypto.randomUUID(), question: $('text').value.trim(), saved: null }; $('text').value = ''; state.cards.forEach(({ node }) => { if (node) node.style.minHeight = ''; }); submit(card); card.node.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
 });
 for (const name of ['online', 'offline']) addEventListener(name, () => { state.offline = name === 'offline'; drawHome(); });
 

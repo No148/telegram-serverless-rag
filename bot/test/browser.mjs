@@ -2,7 +2,7 @@
 // Нужен Edge или Chrome, путь к другому браузеру задаёт BROWSER. Один раздел: node test/browser.mjs flow. Снимки остаются во временной папке.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)); const site = path.join(HERE, '../app'); const part = process.argv[2]; const root = path.join(os.tmpdir(), 'mini-app-test');
-const PARTS = ['flow', 'restore', 'errors', 'history', 'explain', 'look-ru', 'look-en']; if (part && !PARTS.includes(part)) throw new Error(`разделы: ${PARTS.join(', ')}`); // дальше имя раздела входит в путь удаляемой папки
+const PARTS = ['flow', 'restore', 'errors', 'history', 'card', 'explain', 'look-ru', 'look-en']; if (part && !PARTS.includes(part)) throw new Error(`разделы: ${PARTS.join(', ')}`); // дальше имя раздела входит в путь удаляемой папки
 if (!part) { // независимые разделы одновременно, у каждого свой браузер и сервер
   const codes = await Promise.all(PARTS.map((p) => new Promise((ok) => spawn(process.execPath, [fileURLToPath(import.meta.url), p], { stdio: 'inherit' }).on('close', ok)))); console.log('Снимки:', root); process.exit(codes.some(Boolean) ? 1 : 0);
 }
@@ -97,6 +97,23 @@ try {
     S = { ready: 2000 }; await go('?u=67'); await type('Придёт в фоне'); await send(); await until(has('Готовим ответ')); await click('История'); await until(has('История пока пуста')); await until("document.querySelectorAll('.records button').length === 1", 'ответ в списке'); await click('Избранное', '.tabs'); await until(has('В избранном пока ничего нет')); assert.ok(!(await ev(has('Загружаем историю')))); await click('Все', '.tabs'); await until("document.querySelectorAll('.records button').length === 1"); await ev("document.querySelector('.records button').click()"); assert.ok(await ev(has('Придёт в фоне'))); assert.equal(hist(67).length, 1);
     // Запись удалили: ключ этого ответа не вернёт её
     await ev(`localStorage.setItem('pending_67', JSON.stringify([{ key: 'x', at: Date.now(), id: '${[...asked.values()].at(-1).id}', done: true }]))`); await click('Удалить'); await click('Удалить', 'dialog'); await until(has('История пока пуста')); assert.equal(await device(), '{}'); assert.deepEqual(hist(67), []);
+  }
+  if (part === 'card') { // высота карточки после ожидания
+    const last = "document.querySelector('#feed article:last-child')"; const height = () => ev(`${last}.offsetHeight`); const natural = () => ev(`(() => { const c = ${last}.cloneNode(true); c.style.minHeight = ''; ${last}.after(c); const h = c.offsetHeight; c.remove(); return h; })()`);
+    const spy = () => ev("(() => { window.moves = []; const go = Element.prototype.animate; Element.prototype.animate = function (f, o) { window.moves.push(f.map((x) => parseFloat(x.height))); return go.call(this, f, o); }; })()"); const fieldTop = () => ev("document.querySelector('#text').getBoundingClientRect().top + scrollY");
+    const begin = async (s, q) => { S = { ready: 1500, ...s }; await type(q); await send(); await until(`${last}.dataset.state === 'waiting'`, 'ожидание'); return height(); }; const end = (state) => until(`${last}.dataset.state === '${state}'`, state); const still = () => until(`${last}.getAnimations().length === 0`, 'сжатие закончилось');
+    // Любой короткий итог: карточка сжимается до содержимого, текст не обрезан
+    for (const [u, end0, state, text] of [[81, 'ответ', 'answer', 'Коротко [1].'], [82, 'отказ', 'refusal', 'Нет ответа.'], [83, 'модель не ответила', 'failed']]) {
+      await go(`?u=${u}`); await spy(); const was = await begin({ end: end0, text }, 'Высота'); await end(state); await sleep(300); await still(); const h = await height(); assert.equal(h, await natural(), state); assert.ok(await ev(`${last}.scrollHeight <= ${last}.clientHeight`), state);
+      if (state === 'answer') { assert.ok(h < was - 20, `${was} → ${h}`); const moves = await ev('window.moves'); assert.ok(Math.abs(moves[0][0] - was) < 1); assert.ok(moves.every(([a, b]) => a > b && b >= h - 60), JSON.stringify(moves)); assert.ok(Math.abs(moves.at(-1)[1] - h) < 1); await shot('short'); }
+    }
+    // Длинный ответ выше ожидания: анимации нет, высота сразу по содержимому
+    await go('?u=84'); await spy(); const low = await begin({ text: 'Длинный ответ. '.repeat(150) + '[1]' }, 'Длинный'); await end('answer'); await sleep(300); assert.ok((await height()) > low); assert.equal(await height(), await natural()); assert.deepEqual(await ev('window.moves'), []);
+    // Человек печатает: поле стоит на месте, запас уходит после того, как поле отпустили
+    await go('?u=85'); const kept = await begin({ text: 'Коротко [1].' }, 'Печатаю'); await ev("document.querySelector('#text').focus()"); await type('Черновик'); const top = await fieldTop(); await end('answer'); await until(`${last}.querySelector('.star')`, 'сохранено'); await sleep(300); assert.equal(await fieldTop(), top); assert.equal(await height(), kept);
+    await ev("document.querySelector('#text').blur()"); await sleep(100); assert.equal(await height(), kept); await sleep(300); await still(); assert.equal(await height(), await natural()); assert.ok((await fieldTop()) < top); assert.equal(await ev("document.querySelector('#text').value"), 'Черновик');
+    // Отключённая анимация: сразу нужная высота
+    await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await go('?u=86'); await spy(); await begin({ text: 'Коротко [1].' }, 'Без движения'); await end('answer'); assert.equal(await height(), await natural()); assert.deepEqual(await ev('window.moves'), []);
   }
   if (part === 'explain') {
     const tab = (text) => ev(`(() => { const b = [...document.querySelectorAll('#explain .tabs button')].find((x) => x.textContent.startsWith(${JSON.stringify(text)})); if (b.disabled) throw new Error('вкладка закрыта'); b.click(); })()`); const ID = 'a'.repeat(32); const hits = () => ev("[...document.querySelectorAll('.hit .source')].map((x) => x.textContent)"); const marks = async () => (await ev("[...document.querySelectorAll('.hit .marks')].map((x) => x.innerText)")).map((x) => x.replaceAll('\u2011', '-').replaceAll('\u00a0', ' ')); const at = (s) => ev(`!document.querySelector('#${s}').hidden`);
