@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="624" viewBox="0 0 1120 624" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="748" viewBox="0 0 1120 748" role="img" aria-labelledby="title desc">
   <title id="title">From search results to repeatable answers</title>
-  <desc id="desc">Of 54 answerable questions, 45 had a hit, 44 had all required sections, 43 had all the evidence in context, and 26 passed on both attempts.</desc>
+  <desc id="desc">Of 54 answerable questions, 45 had a hit, 44 had all required sections, 43 had all the evidence in context, 26 passed twice under strict grading and about 34 would pass if eight near misses were accepted.</desc>
   <defs><pattern id="ticks" width="17" height="19" patternUnits="userSpaceOnUse"><rect width="15" height="19" fill="white"/></pattern>
   <mask id="bar"><rect y="19" width="918" height="19" fill="url(#ticks)"/></mask></defs>
-  <rect width="1120" height="624" rx="22" fill="#102338"/>
+  <rect width="1120" height="748" rx="22" fill="#102338"/>
   <g font-family="Segoe UI,Arial,sans-serif" fill="#fff">
     <text x="54" y="65" font-size="22" fill="#8ee1d2" font-weight="600" letter-spacing="3">TELEGRAM BOT API   /   54 ANSWERABLE QUESTIONS</text>
-    <text x="52" y="137" font-size="53" font-weight="700">Where did the answers go?</text>
+    <text x="52" y="137" font-size="53" font-weight="700">How much does grading matter?</text>
     <g transform="translate(55 207)">
       <text font-size="30" font-weight="500">At least one hit in the top five</text>
       <text x="1008" y="8" text-anchor="end" font-size="48" font-weight="700" fill="#8ee1d2">45</text>
@@ -26,11 +26,18 @@
       <rect y="19" width="731" height="19" fill="#8ee1d2"/></g>
     </g>
     <g transform="translate(55 480)">
-      <text font-size="30" font-weight="500">Complete, cited answer both times</text>
+      <text font-size="30" font-weight="500">Passed twice under the original rule</text>
       <text x="1008" y="8" text-anchor="end" font-size="48" font-weight="700" fill="#ffc683">26</text>
       <g mask="url(#bar)"><rect y="19" width="918" height="19" fill="#394f67"/>
       <rect y="19" width="442" height="19" fill="#ffc683"/></g>
     </g>
-    <text x="55" y="583" fill="#c1d1e0" font-size="23">Hybrid search  /  Five sections per prompt  /  Two attempts per question</text>
+    <g transform="translate(55 571)">
+      <text font-size="30" font-weight="500">If eight near misses get credit</text>
+      <text x="1008" y="8" text-anchor="end" font-size="48" font-weight="700" fill="#ffc683">≈34</text>
+      <g mask="url(#bar)"><rect y="19" width="918" height="19" fill="#394f67"/>
+      <rect y="19" width="578" height="19" fill="#ffc683"/></g>
+    </g>
+    <text x="55" y="683" fill="#c1d1e0" font-size="23">The last two bars score the same replies. The second is a later estimate.</text>
+    <text x="55" y="716" fill="#c1d1e0" font-size="23">Neither measures how many developers completed a task.</text>
   </g>
 </svg>

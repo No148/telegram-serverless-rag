@@ -1,11 +1,11 @@
-// Ответы бота на контрольные вопросы: выбранный режим поиска, контекст, модель и разбор те же, что в боте.
+// Разбор сохранён на момент контроля. Соседние модули frozen/ перенаправляют импорты без изменения хеша исходника.
 //   HOLDOUT=open node answers.mjs run    --dev <файл> --mode bge|rrf   ВЫЗЫВАЕТ МОДЕЛЬ, пишет local/answers.jsonl, продолжает с того же места
 //   HOLDOUT=open node answers.mjs grade  --dev <файл> --mode bge|rrf   пишет local/grade.jsonl: ответы, факты и тексты источников для оценки
 //   HOLDOUT=open node answers.mjs report --dev <файл> --mode bge|rrf   таблицы из local/answers.jsonl и results/<набор>/grades.jsonl
 import fs from 'node:fs';
 import path from 'node:path';
 import { LLMS, MAX_TOKENS, SYSTEM, TEMPERATURE, llmRequest } from '../../bot/tgcloud/lib/llm_request.js';
-import { parseReply } from '../../bot/tgcloud/lib/reply.js';
+import { parseReply } from './frozen/reply.mjs';
 import { args, isMain, loadChunks, loadQuestions, sha } from '../iteration-2/data.mjs';
 import { bySection, codeSha, prepare } from '../iteration-4/context.mjs';
 import { RUNS, needsGrade, summarize } from '../iteration-4/metrics.mjs';
@@ -18,7 +18,7 @@ const LIB = '../../bot/tgcloud/lib/'; const jsonl = (file) => fs.readFileSync(fi
 /** Первые пять разделов режима в том виде, в котором их ждёт buildContext. */
 export const topOf = (run, mode, i) => (mode === 'rrf' ? run.rows[i].list.map((x) => [x.section, x.score, x.chunk]) : run.rows[i].top);
 export function items(set, runs, mode, chunksOf) { return set.questions.map((q, i) => prepare(q, topOf(runs[mode], mode, i), chunksOf)); }
-/** Оценку итерации 4 считает прежний разбор. Подаём ему то, что показал бы бот: статус и текст после нынешнего разбора. */
+/** Оценка по статусу и тексту, которые показал бы бот на момент контрольного прогона. */
 export function shown(row) {
   if (row.error) return row; const r = parseReply(row.text, row.sources.length);
   return { ...row, text: `${r.status ? `STATUS: ${r.status}\n` : ''}${r.text}` };
@@ -63,7 +63,7 @@ if (isMain(import.meta.url)) {
   const a = args(); const [command] = a._; const { mode } = a; if (!['bge', 'rrf'].includes(mode)) throw new Error('нужен --mode bge или rrf');
   const set = loadQuestions(a.dev); const dir = a.runs ?? path.join(HERE, 'results', set.name); const runs = loadRuns(set, dir); const list = items(set, runs, mode, bySection(loadChunks()));
   const file = a.answers ?? path.join(HERE, 'local', 'answers.jsonl');
-  const head = { kind: 'answers', questions: set.name, labels: set.labelsSha, mode, list: sha(JSON.stringify(runs[mode].rows)), code: codeSha([`${LIB}context.js`, `${LIB}llm_request.js`, `${LIB}reply.js`]), system: sha(SYSTEM), params: { model: LLMS[MODEL].id, runs: RUNS, maxTokens: MAX_TOKENS, temperature: TEMPERATURE } };
+  const head = { kind: 'answers', questions: set.name, labels: set.labelsSha, mode, list: sha(JSON.stringify(runs[mode].rows)), code: codeSha([`${LIB}context.js`, `${LIB}llm_request.js`, '../iteration-6/frozen/reply.mjs']), system: sha(SYSTEM), params: { model: LLMS[MODEL].id, runs: RUNS, maxTokens: MAX_TOKENS, temperature: TEMPERATURE } };
   if (command === 'run') {
     const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = await import('../iteration-0/tgcloud/lib/secrets.js');
     const send = async (model, messages) => {

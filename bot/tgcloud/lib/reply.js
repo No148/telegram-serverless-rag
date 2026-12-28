@@ -30,6 +30,10 @@ function isEcho(tail) {
   return !t.trim() || RULE.includes(t) || /^ (if|or|because|since) .*\bexcerpts?\b/.test(t) || /^ partial(ly)? (answer )?$/.test(t);
 }
 function splitStatus(source) {
+  // Не показываем ошибочный служебный заголовок как ответ на вопрос.
+  // Не угадываем answer/none и оставляем обычные «Yes» и «No» в самом тексте.
+  const flag = source.match(/^[*_`# \t]*STATUS[ \t]*:[*_` \t]*(yes|no)[*_` \t]*(?:\n|$)/i);
+  if (flag) return { status: null, body: source.slice(flag[0].length).trim() };
   const head = source.match(STATUS); if (!head) return { status: null, body: source };
   const word = head[1].toLowerCase(); const known = ['answer', 'none'].includes(word);
   const tail = (known ? head[2] : head[1] + head[2]).replace(/^[*_`]+/, '').trim(); const rest = source.slice(head[0].length).trim();

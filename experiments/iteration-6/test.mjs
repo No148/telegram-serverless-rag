@@ -34,6 +34,7 @@ const lists = loadLists(set); assert.equal(topOf(lists.bge, 'bge', 0)[0].length,
 const q = { id: 'q1', lang: 'en', action: 'answer', type: 'exact', question: 'How?', facts: [{ fact: 'f', evidence: [] }] }; const no = { id: 'q2', lang: 'en', action: 'refuse', type: 'refusal', question: 'Why?', facts: [] };
 const list = [q, no].map((question) => ({ question, full: question === q, sources: [{ n: 1, section: 's', text: 'T', covers: question === q ? [0] : [] }] }));
 assert.equal(shown({ text: 'STATUS: answer if the excerpts answer the question at least in part\nUse it `[1]`.', sources: [1] }).text, 'STATUS: answer\nUse it [1].');
+assert.equal(shown({ text: 'STATUS: yes\nNo [1].', sources: [1] }).text, 'yes\nNo [1].');
 const file = path.join(tmp, 'local/answers.jsonl'); let calls = 0; const send = async () => { calls++; return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'STATUS: answer\nUse it [1].' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1000, completion_tokens: 10 } }) }; };
 assert.equal((await runAll({ list, head: { h: 1 }, send, file })).attempts, 4); assert.equal(calls, 4); await runAll({ list, head: { h: 1 }, send, file }); assert.equal(calls, 4); await assert.rejects(runAll({ list, head: { h: 2 }, send, file }), /другим кодом/);
 const rows = fs.readFileSync(file, 'utf8').trim().split('\n').slice(1).map((l) => JSON.parse(l)); const grades = rows.map((r) => ({ key: r.key, facts: r.id === 'q1' ? [true] : [], unsupported: false, refused: r.id === 'q2' }));

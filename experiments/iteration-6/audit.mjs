@@ -5,6 +5,7 @@ import path from 'node:path';
 import { args, loadQuestions, loadChunks } from '../iteration-2/data.mjs';
 import { bySection } from '../iteration-4/context.mjs';
 import { judge } from '../iteration-4/metrics.mjs';
+import { summarize } from '../iteration-2/metrics.mjs';
 import { HERE, loadTypes } from './control.mjs';
 import { hybridTime, loadRuns, report } from './report.mjs';
 import { items, join, planOf, report as answerReport } from './answers.mjs';
@@ -44,7 +45,16 @@ if (a.dev) {
   const set = { name: 'holdout', labelsSha: '84f347aad6146007936a1de20c2cb9e61300c12cf7d78567d93ff56fa537ff67', questions };
   assert.equal(data.length, 60);
   const runs = loadRuns(set, dir);
-  assert.equal(report(set, runs, loadTypes(set), hybridTime()).trim(), read(path.join(dir, '../search.md')).trim());
+  const types = loadTypes(set);
+  assert.equal(report(set, runs, types, hybridTime()).trim(), read(path.join(dir, '../search.md')).trim());
+  const hits = Object.fromEntries(Object.entries(runs).map(([method, run]) => [method, summarize(questions, run.rows).scored]));
+  for (const type of ['natural', 'mixed']) for (const lang of ['ru', 'en']) {
+    const counts = Object.entries(hits).map(([method, list]) => {
+      const group = list.filter((row) => row.lang === lang && types.byId.get(row.id) === type);
+      return [method, `${group.filter((row) => row.hit5).length}/${group.length}`];
+    });
+    console.log(type, lang, Object.fromEntries(counts));
+  }
   const byKey = new Map(grades.map((g) => [g.key, g]));
   const seen = new Set();
   for (const q of data) {
@@ -61,7 +71,21 @@ if (a.dev) {
   }
   assert.equal(seen.size, grades.length);
   const ask = data.filter((q) => q.action === 'answer');
-  const both = (qs) => qs.filter((q) => q.attempts.every((r) => r.outcome === 'solved')).length;
+  const passed = (q) => q.attempts.every((r) => r.outcome === 'solved');
+  const both = (qs) => qs.filter(passed).length;
+  // Retrospective sensitivity analysis. Keep separate from the frozen grades and search decision.
+  const misses = ask.filter((q) => q.full && !passed(q));
+  const refusals = misses.filter((q) => q.attempts.every((r) => byKey.get(r.key).refused));
+  const nearMisses = misses.filter((q) => ['004', '006', '010', '012', '018', '030', '044', '052'].includes(q.id.slice(-3)));
+  assert.equal(nearMisses.length, 8);
+  assert.ok(nearMisses.every((q) => q.attempts.every((r) => !byKey.get(r.key).refused)));
+  // hold-010 states the fact correctly in both replies. The strict grade rejects an extra claim.
+  assert.deepEqual(nearMisses.filter((q) => q.attempts.some((r) => r.outcome === 'unsupported')).map((q) => q.id), ['hold-010']);
+  assert.ok(nearMisses.find((q) => q.id === 'hold-010').attempts.every((r) => byKey.get(r.key).facts.every(Boolean)));
+  assert.ok(ask.every((q) => q.full || !passed(q)));
+  console.log('Post hoc review', { missingEvidence: ask.filter((q) => !q.full).length, strictMissesWithEvidence: misses.length,
+    nearMisses: nearMisses.length, refusals: refusals.length, other: misses.length - nearMisses.length - refusals.length,
+    estimatedPasses: both(ask) + nearMisses.length, remainingWithEvidence: misses.length - nearMisses.length });
   const all = data.flatMap((q) => q.attempts).sort((x, y) => x.ms - y.ms);
   const ms = (p) => all[Math.ceil(p * all.length) - 1].ms;
   console.log({ answerable: ask.length, full: ask.filter((q) => q.full).length, solvedTwice: both(ask),

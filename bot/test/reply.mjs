@@ -13,6 +13,13 @@ is('STATUS: answer part\nДа [4, 5].', 'answer', 'Да [4][5].', [4, 5]);
 is('**STATUS: answer**  \nДа [4].', 'answer', 'Да [4].', [4]);
 is('STATUS: none if they do not.\nНет.', 'none', 'Нет.'); is('STATUS: answer (partial)\nДа.', 'answer', 'Да.'); is('STATUS: maybe\nx', null, 'maybe\nx');
 is('STATUS: answer if the excerpts answer the question at least in part', 'answer', '');
+// Неверный служебный флаг не должен менять смысл следующего предложения.
+is('STATUS: yes\nIt is impossible [1].', null, 'It is impossible [1].', [1]);
+is('**STATUS: NO**\r\n\r\nYes, use this [2].', null, 'Yes, use this [2].', [2]);
+is('STATUS: yes', null, '');
+is('STATUS: Yes, it works [1].', null, 'Yes, it works [1].', [1]);
+is('STATUS: answer\nNo\nSee [1].', 'answer', 'No\nSee [1].', [1]);
+is('Yes\nSee [1].', null, 'Yes\nSee [1].', [1]);
 // Ответ в одной строке со статусом не теряется, даже короткий
 is('STATUS: answer No, it cannot [1].', 'answer', 'No, it cannot [1].', [1]); is('STATUS: answer. Да\nПотому что [2].', 'answer', 'Да\nПотому что [2].', [2]);
 is('STATUS: none No', 'none', 'No'); is('STATUS: Нет, нельзя [1]', null, 'Нет, нельзя [1]', [1]);

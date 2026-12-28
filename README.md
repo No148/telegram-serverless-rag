@@ -10,7 +10,7 @@ A Telegram bot that answers developers' questions about the Bot API, in Russian 
 
 On 54 answerable questions, vector search found a relevant section in the top five 46 times and hybrid search 45. Requiring coverage of every fact reversed the order, 43 to 44. The new code therefore uses hybrid search, falling back to BM25 when the question vector is unavailable.
 
-The prompt contained all the required evidence for 43 questions. The generated answer passed twice on 26. On six additional questions outside the corpus, five passed the refusal test twice. These are graded model outputs on synthetic questions. We haven't measured user task completion.
+On 43 questions the prompt contained all the required evidence. **26/54 passed twice under the original rule.** A later review would credit eight more for answering the practical question, giving about **34/54**. That changes how many questions fell short despite complete evidence from 17 to nine, compared with 11 missing evidence. The comparison depends on grading. Only hybrid answers were generated. Five of six separate refusal cases passed twice. We haven't measured user task completion.
 
 [Check the saved results](experiments/iteration-6/README.md) with `node experiments/iteration-6/audit.mjs`. No API keys required.
 
