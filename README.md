@@ -2,7 +2,17 @@
 
 A Telegram bot that answers developers' questions about the Bot API, in Russian or English, with links to the sections of the official docs it used.
 
-**The bot works, but only its owner can use it for now.** This repository holds its code, a speed benchmark on synthetic data, tests of search and answers on a small set of development questions, and the design docs.
+**The bot works, but only its owner can use it for now.** The latest search, per-user quota and explanation screen have passed local tests and await deployment.
+
+## How often did the bot get the answer right?
+
+**[Read the final article](articles/telegram-serverless-search-to-answer/README.md)** about hybrid search, missing evidence, model errors, and the practical limits of Telegram Serverless.
+
+On 54 answerable questions, vector search found a relevant section in the top five 46 times and hybrid search 45. Requiring coverage of every fact reversed the order, 43 to 44. The new code therefore uses hybrid search, falling back to BM25 when the question vector is unavailable.
+
+The prompt contained all the required evidence for 43 questions. The generated answer passed twice on 26. On six additional questions outside the corpus, five passed the refusal test twice. These are graded model outputs on synthetic questions. We haven't measured user task completion.
+
+[Check the saved results](experiments/iteration-6/README.md) with `node experiments/iteration-6/audit.mjs`. No API keys required.
 
 ## Can the search run inside Telegram?
 
@@ -20,9 +30,9 @@ Both are well within the 500 ms budget, so the bot searches inside Telegram. Tur
 - **[Read the article](articles/hybrid-search-on-telegram-serverless/README.md)** for where the time goes, what happens at 20,000 chunks and how to replace the index while serving queries.
 - **[Recompute the numbers](experiments/iteration-0/README.md)** from the saved data. You need Git and Node.js, but no Telegram account or keys.
 
-## Does it find the right section?
+## How did search perform during development?
 
-Partly tested. Each of 18 development questions, half in Russian and half in English, was searched in the real docs. This is how often a right section came up in the first five:
+Each of 18 development questions, half in Russian and half in English, was searched in the real docs. This is how often a right section came up in the first five:
 
 | Method | All, of 18 | Russian, of 9 | English, of 9 |
 |---|---:|---:|---:|
@@ -33,7 +43,7 @@ Partly tested. Each of 18 development questions, half in Russian and half in Eng
 
 The docs are in English, so matching words can't help with a Russian question that has no method names or numbers in it. The bot uses bge-m3. The rule, set before the run, was to switch only if another model found at least two more. With 18 questions, a gap of one or two says little about which model is better.
 
-Merging the lists found the same 15 questions as bge-m3 alone. But two of those answers need a second section as well, and merging pushed it out of the first five. So for now the bot searches by meaning only and uses matching words as a backup when the embedding model doesn't respond. A separate set of 60 questions is locked until the end and will test that choice.
+Merging the lists found the same 15 questions as bge-m3 alone. But two of those answers need a second section as well, and merging pushed it out of the first five. That led to the initial vector-only choice. The separate 60-question evaluation above changed it.
 
 - **[Read the article](articles/does-hybrid-search-beat-vector-search/README.md)** for how merging works, what it lost and how to check whether it could help you.
 - **Every ranked list, the misses and the commands** are in the reports on the [separate methods](experiments/iteration-2/README.md) and on [merging](experiments/iteration-3/README.md), in Russian.
@@ -42,20 +52,21 @@ Merging the lists found the same 15 questions as bge-m3 alone. But two of those 
 
 | Folder | Contents |
 |---|---|
-| [`articles/`](articles/) | Two articles, in English |
+| [`articles/`](articles/) | Three articles, in English |
 | [`bot/`](bot/README.md) | The bot: code, tests and setup. The README is in Russian |
 | [`experiments/iteration-0/`](experiments/iteration-0/README.md) | Benchmark code, raw results and report scripts |
 | [`experiments/iteration-1/`](experiments/iteration-1/README.md) | Scripts that build the search corpus from the Bot API docs and Bots FAQ, and 20 development questions. The README is in Russian |
 | [`experiments/iteration-2/`](experiments/iteration-2/README.md) | Search quality on the development questions: ranked lists, metrics, checks. The README is in Russian |
 | [`experiments/iteration-3/`](experiments/iteration-3/README.md) | Merging the two lists: results, an independent check and timing. The README is in Russian |
 | [`experiments/iteration-4/`](experiments/iteration-4/README.md) | Choosing the answer model: rules, graded answers and results on 26 questions. The README is in Russian |
+| [`experiments/iteration-6/`](experiments/iteration-6/README.md) | Held-out evaluation, query types, grading and offline checks |
 | [`docs/`](docs/) | Design docs and the full report, in Russian |
 
 The Russian docs cover the [bot's design](docs/overview.md), [search and how it will be evaluated](docs/search.md), the [platform](docs/platform.md), the [benchmark method](docs/benchmark.md) and the [full results](docs/benchmark-results.md).
 
 ## What's next
 
-The bot already goes from a question in the chat to a short answer with links, and a Mini App gives the same answers and keeps a history. Next is a screen that shows why the bot picked those sections: all three ranked lists for the same question, the text the model was given and how the merged score is calculated. It's written and tested locally, but not deployed yet. After that, the 60 locked questions get their one run, and the third article will cover the results.
+The [release checklist](docs/release.md) separates local verification from deployment and public access. The current corpus covers the Bot API and FAQ. Adding the Serverless manual requires a new evaluation.
 
 ## License
 
