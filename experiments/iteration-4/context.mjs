@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SECTIONS, WHOLE_LIMIT, buildContext, size } from '../../bot/tgcloud/lib/context.js';
+import { SECTIONS, WHOLE_LIMIT, buildContext, size } from './frozen/context.mjs';
 import { CORPUS, args, isMain, loadChunks, loadQuestions, sha } from '../iteration-2/data.mjs';
 import { parseRun } from '../iteration-2/report.mjs';
 
@@ -45,7 +45,7 @@ export const filesFrom = (a) => [a.dev, a.refusals].filter(Boolean);
 
 if (isMain(import.meta.url)) {
   const a = args(); const { items, inputs } = load(filesFrom(a));
-  const head = { kind: 'context', ...inputs, code: codeSha(['../../bot/tgcloud/lib/context.js', 'context.mjs']), params: { sections: SECTIONS, wholeLimit: WHOLE_LIMIT } };
+  const head = { kind: 'context', ...inputs, code: codeSha(['frozen/context.mjs', 'context.mjs']), params: { sections: SECTIONS, wholeLimit: WHOLE_LIMIT } };
   const rows = items.map((x) => ({ id: x.question.id, chars: x.chars, full: x.full, sources: x.sources.map(({ n, section, whole, chunks, covers: c, text }) => ({ n, section, whole, chunks, chars: size(text), covers: c })) }));
   const dir = a.out ?? path.join(HERE, 'results/dev'); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'context.jsonl'), [head, ...rows].map((r) => JSON.stringify(r) + '\n').join(''));

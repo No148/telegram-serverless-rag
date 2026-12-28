@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { WHOLE_LIMIT, buildContext, sectionUrl, size } from '../../bot/tgcloud/lib/context.js';
+import { WHOLE_LIMIT, buildContext, sectionUrl, size } from './frozen/context.mjs';
 import { LLMS, MAX_TOKENS, languageOf, llmRequest, messagesFor, parseCompletion } from '../../bot/tgcloud/lib/llm_request.js';
 import { parseReply } from './reply.mjs';
 import { guard } from '../iteration-2/data.mjs';

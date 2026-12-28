@@ -11,7 +11,7 @@ import { RUNS } from './metrics.mjs';
 
 export const DAY_NEURONS = 9000; // из 10 000 бесплатных в сутки UTC. Платный расход не разрешён
 export const ANSWERS = path.join(HERE, 'local/answers.jsonl');
-const LIB = '../../bot/tgcloud/lib/'; const CODE = [`${LIB}context.js`, `${LIB}llm_request.js`, 'reply.mjs', 'context.mjs', 'metrics.mjs', 'run.mjs'];
+const LIB = '../../bot/tgcloud/lib/'; const CODE = ['frozen/context.mjs', `${LIB}llm_request.js`, 'reply.mjs', 'context.mjs', 'metrics.mjs', 'run.mjs'];
 const quota = (e) => /neurons|daily free allocation/i.test(e.message);
 const transient = (e) => !e.timeout && (e.status === undefined || e.status === 408 || e.status === 429 || e.status >= 500);
 

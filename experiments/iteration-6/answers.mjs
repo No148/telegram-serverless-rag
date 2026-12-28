@@ -63,7 +63,7 @@ if (isMain(import.meta.url)) {
   const a = args(); const [command] = a._; const { mode } = a; if (!['bge', 'rrf'].includes(mode)) throw new Error('нужен --mode bge или rrf');
   const set = loadQuestions(a.dev); const dir = a.runs ?? path.join(HERE, 'results', set.name); const runs = loadRuns(set, dir); const list = items(set, runs, mode, bySection(loadChunks()));
   const file = a.answers ?? path.join(HERE, 'local', 'answers.jsonl');
-  const head = { kind: 'answers', questions: set.name, labels: set.labelsSha, mode, list: sha(JSON.stringify(runs[mode].rows)), code: codeSha([`${LIB}context.js`, `${LIB}llm_request.js`, '../iteration-6/frozen/reply.mjs']), system: sha(SYSTEM), params: { model: LLMS[MODEL].id, runs: RUNS, maxTokens: MAX_TOKENS, temperature: TEMPERATURE } };
+  const head = { kind: 'answers', questions: set.name, labels: set.labelsSha, mode, list: sha(JSON.stringify(runs[mode].rows)), code: codeSha(['frozen/context.mjs', `${LIB}llm_request.js`, '../iteration-6/frozen/reply.mjs']), system: sha(SYSTEM), params: { model: LLMS[MODEL].id, runs: RUNS, maxTokens: MAX_TOKENS, temperature: TEMPERATURE } };
   if (command === 'run') {
     const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = await import('../iteration-0/tgcloud/lib/secrets.js');
     const send = async (model, messages) => {

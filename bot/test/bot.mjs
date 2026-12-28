@@ -11,7 +11,7 @@ import { vectorSet } from '../../experiments/iteration-0/scripts/real_import.mjs
 
 const T = '../tgcloud/'; const HERE = path.dirname(fileURLToPath(import.meta.url)); const EXP = path.join(HERE, '../../experiments');
 const { default: corpus } = await import(`${T}tasks/corpus.js`); const { default: task } = await import(`${T}tasks/answer.js`); const { default: handler } = await import(`${T}handlers/message.js`); const { default: logs } = await import(`${T}tasks/log.js`); const { default: watcher } = await import(`${T}tasks/watch.js`); const { DAY_LIMIT, QUESTIONS_PER_DAY, questionKey, takeQuestion, ceiling, dayKey } = await import(`${T}lib/budget.js`);
-const { DIM, activeVersion, chunksFor, dense, lexical } = await import(`${T}lib/search.js`); const { decode } = await import(`${T}lib/corpus.js`); const { buildContext } = await import(`${T}lib/context.js`);
+const { DIM, activeVersion, chunksFor, dense, lexical } = await import(`${T}lib/search.js`); const { decode } = await import(`${T}lib/corpus.js`); const { WHOLE_LIMIT, buildContext, size } = await import(`${T}lib/context.js`); const { buildContext: buildOld } = await import('../../experiments/iteration-4/frozen/context.mjs');
 const sha = (x) => createHash('sha256').update(x).digest('hex'); const one = (sql) => Object.values(sqlite.prepare(sql).get())[0];
 
 // На платформе этих функций нет
@@ -447,8 +447,16 @@ else {
     for (const q of questions) {
       const equal = (got, top) => { assert.deepEqual(got.map(([s, , c]) => [s, c]), top.map(([s, , c]) => [s, c]), q.id); got.forEach((x, i) => assert.ok(Math.abs(x[1] - top[i][1]) < 1e-9, q.id)); };
       const found = await dense(v, cached(LOCAL, 'bge', 'query', q.question), 20); equal(found, want.bge.get(q.id)); if (want.bm25) equal(await lexical(v, q.question, 20), want.bm25.get(q.id));
-      const c = buildContext(found, await chunksFor(v.ver, found.slice(0, 5))); assert.deepEqual(c.map(({ section, chunks, whole }) => ({ section, chunks, whole })), contexts.get(q.id).sources.map(({ section, chunks, whole }) => ({ section, chunks, whole }))); same++;
+      const of = await chunksFor(v.ver, found.slice(0, 5)); const c = buildOld(found, of); assert.deepEqual(c.map(({ section, chunks, whole }) => ({ section, chunks, whole })), contexts.get(q.id).sources.map(({ section, chunks, whole }) => ({ section, chunks, whole })));
+      // Порог бота выше, чем в эксперименте: источники те же, фрагментов не меньше, каждый раздел до порога целиком
+      buildContext(found, of).forEach((s, i) => { assert.equal(s.section, c[i].section, q.id); assert.ok(c[i].chunks.every((n) => s.chunks.includes(n)), q.id); assert.equal(s.whole, of(s.section).reduce((n, [, t]) => n + size(t), 0) <= WHOLE_LIMIT, q.id); }); same++;
     }
+  }
+  { // sendPhoto длиннее прежнего порога на 5 знаков: от него оставался первый фрагмент без параметра photo, и бот отвечал, что отправка по ссылке не описана
+    const { bySection } = await import('../../experiments/iteration-4/context.mjs'); const { loadChunks } = await import('../../experiments/iteration-2/data.mjs'); const of = bySection(loadChunks());
+    for (const name of ['sendphoto', 'sendvideo', 'senddocument', 'sendaudio', 'sendvoice', 'sendanimation', 'sendlivephoto', 'sendpoll', 'sendinvoice']) { const top = [[`api:${name}`, 1, of(`api:${name}`)[0][0]]]; assert.equal(buildOld(top, of)[0].whole, false, name); assert.equal(buildContext(top, of)[0].whole, true, name); }
+    assert.match(buildContext([['api:sendphoto', 1, of('api:sendphoto')[0][0]]], of)[0].text, /photo \| InputFile or String \| Yes \| .*pass an HTTP URL/);
+    console.log('Длинные методы отправки: модель получает раздел целиком');
   }
   { // Разбор на 20 вопросах dev: те же разделы, места, фрагменты и баллы, что в итерациях 2 и 3
     const { questions } = loadQuestions(path.join(EXP, 'iteration-1/data/dev.jsonl')); const want = Object.fromEntries(Object.entries({ dense: 'iteration-2/results/dev/bge.jsonl', bm25: 'iteration-2/results/dev/bm25.jsonl', rrf: 'iteration-3/results/dev/rrf.jsonl' }).map(([k, f]) => [k, new Map(rows(f).map((r) => [r.id, (r.top ?? r.list.map((x) => [x.section, x.score, x.chunk])).slice(0, k === 'rrf' ? 40 : 20)]))])); let checked = 0; const empty = [];
@@ -463,7 +471,7 @@ else {
   }
   // Верхняя оценка расхода не меньше фактического во всех ответах gemma из прогона итерации 4
   const { messagesFor } = await import(`${T}lib/llm_request.js`); const text = new Map(['iteration-1/data/dev.jsonl', 'iteration-4/data/dev-refusals.jsonl'].flatMap((f) => loadQuestions(path.join(EXP, f)).questions).map((q) => [q.id, q.question])); let closest = 0; let measured = 0;
-  for (const r of rows('iteration-4/results/dev/answers.jsonl').filter((x) => x.model === 'gemma')) { const found = contexts.get(r.id).sources.map((s) => [s.section, 0, s.chunks[0]]); const most = ceiling('gemma', messagesFor(text.get(r.id), buildContext(found, await chunksFor(v.ver, found)))); const input = most - 500 * 27273 / 1e6; const real = r.input * 9091 / 1e6; assert.ok(real < input, r.id); closest = Math.max(closest, real / input); measured++; }
+  for (const r of rows('iteration-4/results/dev/answers.jsonl').filter((x) => x.model === 'gemma')) { const found = contexts.get(r.id).sources.map((s) => [s.section, 0, s.chunks[0]]); const most = ceiling('gemma', messagesFor(text.get(r.id), buildOld(found, await chunksFor(v.ver, found)))); const input = most - 500 * 27273 / 1e6; const real = r.input * 9091 / 1e6; assert.ok(real < input, r.id); closest = Math.max(closest, real / input); measured++; }
   assert.equal(measured, 52); console.log(`Оценка расхода: вход не больше ${Math.round(closest * 100)} % от резерва в ${measured} ответах`); // запас большой намеренно
   console.log(`Настоящий корпус: списки и контекст совпали для ${same} вопросов из 26`); assert.equal(same, 26);
 }
