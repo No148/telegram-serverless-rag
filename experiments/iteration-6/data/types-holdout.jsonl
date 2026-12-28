@@ -1,0 +1,60 @@
+{"id":"hold-001","type":"mixed"}
+{"id":"hold-002","type":"mixed"}
+{"id":"hold-003","type":"mixed","why":"MessageEntity задаёт тип, даже если не считать offset и length."}
+{"id":"hold-004","type":"mixed"}
+{"id":"hold-005","type":"mixed"}
+{"id":"hold-006","type":"mixed"}
+{"id":"hold-007","type":"mixed"}
+{"id":"hold-008","type":"mixed"}
+{"id":"hold-009","type":"mixed"}
+{"id":"hold-010","type":"mixed"}
+{"id":"hold-011","type":"mixed"}
+{"id":"hold-012","type":"mixed"}
+{"id":"hold-013","type":"mixed"}
+{"id":"hold-014","type":"mixed","why":"error_code — имя поля."}
+{"id":"hold-015","type":"mixed"}
+{"id":"hold-016","type":"mixed"}
+{"id":"hold-017","type":"mixed"}
+{"id":"hold-018","type":"mixed"}
+{"id":"hold-019","type":"natural"}
+{"id":"hold-020","type":"natural"}
+{"id":"hold-021","type":"natural"}
+{"id":"hold-022","type":"natural"}
+{"id":"hold-023","type":"natural"}
+{"id":"hold-024","type":"natural"}
+{"id":"hold-025","type":"natural"}
+{"id":"hold-026","type":"natural"}
+{"id":"hold-027","type":"natural"}
+{"id":"hold-028","type":"natural","why":"Delete — подпись кнопки."}
+{"id":"hold-029","type":"natural","why":"URL — сокращение, не имя параметра."}
+{"id":"hold-030","type":"natural"}
+{"id":"hold-031","type":"natural"}
+{"id":"hold-032","type":"natural"}
+{"id":"hold-033","type":"natural","why":"ID — сокращение."}
+{"id":"hold-034","type":"natural"}
+{"id":"hold-035","type":"natural"}
+{"id":"hold-036","type":"natural"}
+{"id":"hold-037","type":"natural","why":"10 секунд — срок, не код ошибки."}
+{"id":"hold-038","type":"mixed"}
+{"id":"hold-039","type":"mixed"}
+{"id":"hold-040","type":"natural"}
+{"id":"hold-041","type":"natural"}
+{"id":"hold-042","type":"natural"}
+{"id":"hold-043","type":"natural"}
+{"id":"hold-044","type":"natural","why":"application/json — MIME-тип, не имя объекта API."}
+{"id":"hold-045","type":"natural","why":"webhook не считается."}
+{"id":"hold-046","type":"natural"}
+{"id":"hold-047","type":"natural"}
+{"id":"hold-048","type":"natural","why":"webhook и URL не считаются."}
+{"id":"hold-049","type":"natural","why":"Mini App не считается, имя метода не дано."}
+{"id":"hold-050","type":"natural"}
+{"id":"hold-051","type":"natural"}
+{"id":"hold-052","type":"natural","why":"http:// — схема URL."}
+{"id":"hold-053","type":"natural","why":"Telegram Stars не считается."}
+{"id":"hold-054","type":"natural"}
+{"id":"hold-055","type":"natural","why":"Telegram Ads — название сервиса."}
+{"id":"hold-056","type":"natural"}
+{"id":"hold-057","type":"natural"}
+{"id":"hold-058","type":"natural","why":"nginx — название программы."}
+{"id":"hold-059","type":"natural"}
+{"id":"hold-060","type":"natural"}
