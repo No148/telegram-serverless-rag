@@ -61,7 +61,7 @@ async function look(id, user, latest) { const r = await open(id, user, latest); 
  *  Режим доступа здесь не важен: автор дочитывает принятый вопрос. Без верного ID отвечаем, открыт ли доступ. */
 export async function result({ user, id }) {
   if (typeof id === 'string' && ID.test(id)) return look(id, user);
-  return (await allowed(user)) ? UNKNOWN : CLOSED;
+  return (await allowed(user, false)) ? UNKNOWN : CLOSED;
 }
 /** То же по ключу отправки: клиент мог не дождаться ответа с ID. Вопроса не создаёт. */
 export async function find({ user, channel, key }) {
@@ -90,9 +90,10 @@ async function search(version, text, log) {
 /** Задать вопрос. user: автор, подтверждённый Telegram. ui: язык интерфейса, ru или en, нужен только вопросу из одного идентификатора. key: ключ отправки, повтор с ним возвращает прежний вопрос (repeated) и ничего не запускает.
  *  Кроме состояний из view бывают closed, invalid (reason: empty, long, key) и conflict: этот ключ уже занят другим текстом.
  *  about: подробности для канала, клиенту их не отдаём. started: задача ответа точно поставлена, promised: поставлены и обе проверки, log: время этапов.
+ *  admitted: доступ только что проверил сам канал, endpoint это поле не передаёт.
  *  settle: чат вызывает её после отправки разделов, чтобы запись о сбое постановки не задержала сообщение. */
-export async function ask({ user, channel, key, text, ui, chatId }, about = {}) {
-  const at = await now(); if (!(await allowed(user))) return CLOSED;
+export async function ask({ user, channel, key, text, ui, chatId, admitted = false }, about = {}) {
+  const at = await now(); if (!admitted && !(await allowed(user))) return CLOSED;
   const asked = typeof text === 'string' ? text.trim() : '';
   const reason = !asked ? 'empty' : [...asked].length > LIMIT ? 'long' : !validKey({ channel, key }) ? 'key' : null; if (reason) return { state: 'invalid', reason };
   const spare = () => Math.min(500, Math.max(100, at + SETTLE_BY_MS - Date.now())); const log = about.log = { at, channel }; const id = await idOf({ user, channel, key });

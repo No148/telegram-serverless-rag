@@ -9,9 +9,9 @@ import { brief, note, saveMessage } from './store.js';
 /** more: дополнительные поля сообщения, например кнопка. */
 export const send = (chatId, { html }, more = {}) => api.sendMessage({ chat_id: chatId, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...more });
 
-/** update: номер обновления Telegram, он не повторяется. */
+/** update: номер обновления Telegram, он не повторяется. Доступ уже проверил обработчик сообщения. */
 export async function receive({ update, user, chatId, text }) {
-  const about = {}; const r = await ask({ user, channel: 'chat', key: String(update), text, chatId }, about);
+  const about = {}; const r = await ask({ user, channel: 'chat', key: String(update), text, chatId, admitted: true }, about);
   if (r.repeated) return;
   if (r.reason === 'personal') { await send(chatId, view.say(r.lang, 'personal')); return; }
   if (r.state === 'empty') { await send(chatId, view.say(r.lang, 'nothing')); return; }

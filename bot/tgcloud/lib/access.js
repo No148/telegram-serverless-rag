@@ -10,10 +10,12 @@ const owner = Number(OWNER_ID); export const configured = isId(owner);
 const parse = (raw) => (MODES.includes(raw?.mode) && Array.isArray(raw.guests) && raw.guests.every(isId) ? raw : { mode: 'owner', guests: [] });
 
 /** user: числовой ID, который подтвердил Telegram. Владелец от kv не зависит.
+ *  Режим читаем согласованно: обычное чтение после закрытия доступа ещё какое-то время пропускало бы новые вопросы.
+ *  Таких чтений платформа даёт ограниченное число, поэтому latest: false берём там, где ответ только показывают.
  *  Сбой чтения бросает ошибку, а не отвечает «закрыто»: по closed приложение забывает отправленный вопрос. */
-export async function allowed(user) {
+export async function allowed(user, latest = true) {
   if (!configured || !isId(user)) return false; if (user === owner) return true;
-  const { mode, guests } = parse(await kv.get(KEY)); return mode === 'public' || (mode === 'list' && guests.includes(user));
+  const { mode, guests } = parse(await kv.get(KEY, { consistent: latest })); return mode === 'public' || (mode === 'list' && guests.includes(user));
 }
 /** Показать или изменить. ID гостей наружу не возвращаем, только их число. Опечатка в имени поля это ошибка: иначе доступ остался бы открытым незаметно. */
 export async function access({ mode, add, remove, ...rest } = {}) {

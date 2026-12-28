@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id); const LIMIT = 1000; const PAGE = 
 const DOCS = 'https://core.telegram.org/';
 
 const state = {
-  lang: (user?.language_code ?? navigator.language ?? '').startsWith('ru') ? 'ru' : 'en', keep: true, screen: 'home', closed: false, offline: navigator.onLine === false, restoring: false, notice: null, fragile: false,
+  lang: (user?.language_code ?? navigator.language ?? '').startsWith('ru') ? 'ru' : 'en', keep: true, screen: 'home', closed: false, checking: false, checkFailed: false, offline: navigator.onLine === false, restoring: false, notice: null, fragile: false,
   cards: [],   // { key, at, id?, question, r: ответ сервиса или { state: 'searching' }, saved: null | 'saving' | 'saved' | 'failed' | 'full' | 'removed', name?, star? }
   list: null,  // { items: [{ name, star, record? }], shown, error, loading }
   only: false, record: null, problem: null,
@@ -112,10 +112,10 @@ function drawHome() {
   const feed = state.cards.length > 0 || state.restoring; const x = t();
   $('title').textContent = x.title; $('intro').textContent = x.intro; document.querySelector('.intro').hidden = feed; $('composer').classList.toggle('next', feed);
   const label = feed ? x.next : x.ask; $('text').placeholder = label; $('text').setAttribute('aria-label', label); $('send').setAttribute('aria-label', x.send); if (!$('send').firstChild) $('send').append(icon('send'));
-  $('note').hidden = !feed; $('note').textContent = busy() ? x.busy + (state.fragile ? `. ${x.fragile}` : '') : x.alone;
+  $('note').hidden = !feed || state.closed; $('note').textContent = busy() ? x.busy + (state.fragile ? `. ${x.fragile}` : '') : x.alone;
   $('notices').replaceChildren(...[state.offline && notice(x.offline, 'offline'), state.restoring && notice(x.restoring, 'spinner'), state.notice && notice(x[state.notice])].filter(Boolean));
-  $('first').hidden = feed;
-  $('first').replaceChildren(...(locked() ? [notice(inside ? x.closed : x.outside, 'alert')] : [
+  $('first').hidden = feed && !state.closed; // сообщение о закрытом доступе нужно и под лентой, рядом с полем
+  $('first').replaceChildren(...(!inside ? [notice(x.outside, 'alert')] : state.closed ? [el('div', { role: 'alert' }, notice(state.checkFailed ? x.recheckFailed : x.closed, 'alert')), button(x.recheck, checkAccess, state.checking ? 'spinner' : 'retry', state.checking ? '.spinner' : '')] : [
     el('aside', null, icon('info'), el('span', null, x.warning)),
     ...(state.keep ? [el('aside', null, icon('history'), el('span', null, x.storing))] : []),
     el('h2', null, x.examples), el('div.list', null, x.example.map((q, i) => button(el('span', null, q), () => fill(q), ['file', 'clock', 'swap'][i])))]));
@@ -137,6 +137,11 @@ function drawCard(card) {
   if (old) old.replaceWith(next); else $('feed').append(next);
   if (from) { if (typing()) next.style.minHeight = `${from}px`; else shrink(next, from); }
   card.node = next; drawHome(); if (anchor) scrollBy(0, anchor.getBoundingClientRect().top - before);
+}
+/** Открыт ли доступ. Черновик и лента остаются. Не ответили: прежнее состояние не меняем. */
+async function checkAccess() {
+  if (state.checking) return; state.checking = true; state.checkFailed = false; drawHome();
+  const r = await call('result', {}).catch(() => null); state.checking = false; state.checkFailed = !r; if (r) state.closed = r.state === 'closed'; drawHome();
 }
 function fill(text) { $('text').value = text; syncField(); $('text').focus(); }
 function edit(text) { go('home'); fill(text); $('composer').scrollIntoView({ block: 'nearest' }); }
@@ -167,7 +172,7 @@ async function submit(card) {
 function show(card, r) { const same = card.r.state === r.state && (card.r.sources?.length ?? 0) === (r.sources?.length ?? 0); card.r = r; if (!same) drawCard(card); }
 function finish(card, r) {
   if (r.question) card.question = r.question; card.r = r;
-  if (r.state === 'closed') { pending.drop(card.key); state.closed = true; state.cards = state.cards.filter((c) => c !== card); card.node?.remove(); if (!$('text').value) $('text').value = card.question; drawHome(); return; }
+  if (r.state === 'closed') { pending.drop(card.key); state.closed = true; state.cards = state.cards.filter((c) => c !== card); card.node?.remove(); if (!$('text').value) $('text').value = card.question; drawHome(); $('first').scrollIntoView({ block: 'nearest' }); return; }
   drawCard(card);
   if (['late', 'unsent'].includes(r.state)) return; // запись остаётся: ответ ещё может найтись
   if (state.keep && ['answer', 'refusal', 'empty'].includes(r.state)) store(card); else pending.drop(card.key);
@@ -359,6 +364,6 @@ if (inside) {
   const linked = new URLSearchParams(location.search).get('q'); if (linked !== null) openWhy({ id: linked }); // кнопка под ответом в чате
   // Настройки читаем до восстановления: при выключенной истории ответ сохранять нельзя
   const settings = ready().catch(() => {});
-  call('result', {}).then((r) => { if (r.state === 'closed') { state.closed = true; drawHome(); } }).catch(() => {});
+  checkAccess(); document.addEventListener('visibilitychange', () => { if (!document.hidden && state.closed) checkAccess(); });
   Promise.race([settings, new Promise((r) => setTimeout(r, 5000))]).then(restore);
 }

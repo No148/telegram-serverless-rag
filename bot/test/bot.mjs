@@ -422,6 +422,11 @@ console.log('Разбор поиска: проверено');
   // Доступ закрыли после вопроса: ответ приходит в оба канала, разбор открывается, новый вопрос не принимаем
   fresh(); const mine = await by(8); await write('Как?', { from: { id: 9 }, chat: { id: 90, type: 'private' } }); const chatId = idOf('chat', update, 9); await access({ mode: 'owner' }); await answerNow(); assert.equal(last().chat_id, 90); assert.match(last().text, ANSWER);
   assert.deepEqual([(await service.result({ user: 8, id: mine.id })).state, (await service.find({ user: 8, channel: 'app', key: `acc-${k}` })).state, (await why(mine.id, 8)).state, (await why(chatId, 9)).state, await closed(8)], ['answer', 'answer', 'ready', 'ready', true]);
+  // Доступ закрыли, а обычное чтение ещё видит прежний режим: новых вопросов не принимаем. В чате режим читаем один раз
+  { fresh(); const seen = []; state.stale = (k, o) => (k === 'access' && !o?.consistent ? { mode: 'public', guests: [] } : null); state.kvGet = (k, o) => { if (k === 'access') seen.push(Boolean(o?.consistent)); };
+    assert.equal(await closed(8), true); await write('Как?', { from: { id: 8 }, chat: { id: 80, type: 'private' } }); assert.match(last().text, /^Доступ сейчас ограничен/); assert.deepEqual([names(), queued, seen], [['sendMessage'], [], [true, true]]);
+    state.stale = null; await access({ mode: 'public' }); seen.length = 0; await write('Как?', { from: { id: 8 }, chat: { id: 80, type: 'private' } }); assert.deepEqual([seen, queued.length], [[true], 1]); state.kvGet = null;
+    const { default: endpoint } = await import(`${T}endpoints/ask.js`); await access({ mode: 'owner' }); assert.deepEqual(await endpoint({ key: 'adm', text: 'Как?', admitted: true }, { initData: { user: { id: 8 } } }), { state: 'closed' }); } // клиент объявить себя допущенным не может
   // kv недоступен: владелец работает, остальным сбой, а не «закрыто». Поиск и модель не запускаются
   await access({ mode: 'public' }); fresh(); state.kvGet = (key) => { if (key === 'access') throw new Error('kv'); }; assert.equal(await closed(7), false); calls = []; await assert.rejects(by(8), /kv/); await assert.rejects(service.result({ user: 8 }), /kv/); await write('Как?', { from: { id: 8 } }); assert.deepEqual(names(), ['sendMessage']); assert.match(last().text, /^Не получилось обработать/);
   world(); kv.delete('access'); }
@@ -430,7 +435,7 @@ console.log('Режимы доступа: проверено');
 // Оценка ответа и дневные счётчики
 { const { default: press } = await import(`${T}handlers/callback_query.js`); const { default: rateIt } = await import(`${T}endpoints/rate.js`); const { default: stats } = await import(`${T}tasks/stats.js`);
   const today = () => new Date(Date.now()).toISOString().slice(0, 10); const reset = (options) => { world(options); setSpent(0); for (const k of [...kv.keys()]) if (k.startsWith('stat:')) kv.delete(k); }; const row = async () => (await stats()).at(-1);
-  const tap = (data, from = { id: 7, language_code: 'ru' }) => press({ id: 'cb', from, data, message: { chat: { id: 70 }, message_id: 55 } }, {}); const vote = (q, good, user = 7) => rateIt({ id: q, good }, { initData: { user: { id: user } } });
+  const tap = (data, from = { id: 7, language_code: 'ru' }, number = ++updates) => press({ id: 'cb', from, data, message: { chat: { id: 70 }, message_id: 55 } }, { update: { update_id: number } }); const vote = (q, good, user = 7) => rateIt({ id: q, good }, { initData: { user: { id: user } } });
   const rates = () => last().reply_markup.inline_keyboard.at(-1).map((b) => b.text); const toast = () => sent().filter(([m]) => m === 'answerCallbackQuery').at(-1)[1].text; const votes = async () => { const { good, bad } = await row(); return [good, bad]; };
   const none = { model: () => ok('STATUS: none\nНет.') };
 
@@ -443,14 +448,23 @@ console.log('Режимы доступа: проверено');
 
   // Оценка из чата, повторное нажатие и смена. Текста и ID автора в записи нет
   reset(); await write('Как?'); await answerNow(); await tap(`r:${id}:1`); assert.equal(toast(), 'Спасибо, оценка сохранена.'); assert.deepEqual([sent().at(-1)[0], last().chat_id, last().message_id, rates()], ['editMessageReplyMarkup', 70, 55, ['✓ Полезно', 'Не помогло']]); assert.equal(rows()[0][0].text, 'Почему этот результат?');
-  assert.deepEqual(kv.get(`rate:${id}`), { good: true, lang: 'ru', channel: 'chat', state: 'answer' }); assert.equal(ttls.get(`rate:${id}`), 30 * 86400); await tap(`r:${id}:1`); assert.deepEqual(await votes(), [1, 0]); await tap(`r:${id}:0`); assert.deepEqual([await votes(), rates()], [[0, 1], ['Полезно', '✓ Не помогло']]);
+  assert.deepEqual(kv.get(`rate:${id}`), { good: true, lang: 'ru', channel: 'chat', state: 'answer', update: updates }); assert.equal(ttls.get(`rate:${id}`), 30 * 86400); await tap(`r:${id}:1`); assert.deepEqual(await votes(), [1, 0]); await tap(`r:${id}:0`); assert.deepEqual([await votes(), rates()], [[0, 1], ['Полезно', '✓ Не помогло']]);
   await Promise.all([tap(`r:${id}:1`), tap(`r:${id}:1`), tap(`r:${id}:0`)]); assert.equal((await votes()).reduce((a, b) => a + b), 1); assert.equal((await votes())[0] === 1, kv.get(`rate:${id}`).good); // одновременные нажатия
   // Сторож доставил ответ ещё раз: оценка на месте
   { const kept = kv.get(`rate:${id}`); const was = await votes(); kv.delete(`delivery:${id}`); await watchNow(); assert.match(last().text, ANSWER); assert.deepEqual([kv.get(`rate:${id}`), await votes()], [kept, was]); }
+  // Старое нажатие доставили ещё раз или не по порядку: действует последнее. Неудачную запись повторная доставка доделывает
+  { reset(); await write('Как?'); await answerNow(); const [a, b] = [++updates, ++updates]; const A = () => tap(`r:${id}:1`, undefined, a); const B = () => tap(`r:${id}:0`, undefined, b);
+    await A(); await B(); assert.deepEqual(await votes(), [0, 1]); assert.deepEqual(rates(), ['Полезно', '✓ Не помогло']); const marks = () => names().filter((x) => x === 'editMessageReplyMarkup').length; const shown = marks(); await A(); assert.deepEqual([await votes(), kv.get(`rate:${id}`).good], [[0, 1], false]); await B(); assert.deepEqual(await votes(), [0, 1]);
+    const early = kv.get(`rate:${id}`); state.stale = (k) => (k === `rate:${id}` ? { ...early, good: true, update: a - 1 } : null); await A(); state.stale = (k) => (k === `rate:${id}` ? { ...early, good: true, update: a } : null); await A(); state.stale = null; assert.deepEqual([await votes(), kv.get(`rate:${id}`), marks()], [[0, 1], early, shown]); // галочка остаётся на последней оценке, даже если чтение отстало
+    assert.equal((await vote(id, true)).good, true); assert.equal(kv.get(`rate:${id}`).update, b); await tap(`r:${id}:0`);
+    reset(); await write('Как?'); await answerNow(); const c = ++updates; state.kvSwap = () => { throw new Error('kv'); }; await tap(`r:${id}:1`, undefined, c); state.kvSwap = null; assert.deepEqual(await votes(), [0, 0]); await tap(`r:${id}:1`, undefined, c); await tap(`r:${id}:1`, undefined, c); assert.deepEqual(await votes(), [1, 0]); }
   // Обычное чтение оценки отстало: последняя всё равно верна
   await tap(`r:${id}:0`); state.stale = (k, o) => (k === `rate:${id}` && !o?.consistent ? { good: true, lang: 'ru', channel: 'chat', state: 'answer' } : null); await tap(`r:${id}:1`); state.stale = null; assert.deepEqual([kv.get(`rate:${id}`).good, await votes()], [true, [1, 0]]);
   // Mini App: то же правило. Ответ ещё не виден обычному чтению
   reset(none); const a = await app('Как?'); assert.deepEqual(await vote(a.id, true), { state: 'unknown' }); await answerNow(); state.hide = (k, o) => !o?.consistent && k.startsWith('ans:'); assert.deepEqual(await vote(a.id, false), { state: 'rated', good: false, lang: 'ru' }); state.hide = null; assert.deepEqual(kv.get(`rate:${a.id}`), { good: false, lang: 'ru', channel: 'app', state: 'refusal' });
+
+  // Ответ виден, а вопрос ещё без разделов: перепроверяем
+  { const { sources, list, method, took, words, meaning, ...reserved } = kv.get(`q:${a.id}`); state.stale = (k, o) => (!o?.consistent && k === `q:${a.id}` ? reserved : null); assert.equal((await vote(a.id, false)).state, 'rated'); state.stale = null; }
 
   // Чужой, неверный и истёкший. Ничего не записываем, но на нажатие всегда отвечаем
   { const kept = JSON.stringify([...kv]); for (const user of [8, 0, null]) assert.deepEqual(await vote(a.id, true, user), { state: 'unknown' }); for (const [q, good] of [[a.id, 1], [a.id, 'true'], [a.id, undefined], ['x', true], [null, true], [{}, true]]) assert.deepEqual(await vote(q, good), { state: 'invalid' });
