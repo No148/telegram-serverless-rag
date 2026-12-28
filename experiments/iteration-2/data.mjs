@@ -1,4 +1,4 @@
-// Корпус, вопросы и их хеши. Любой другой файл вопросов отклоняется, контрольная выборка тоже.
+// Корпус, вопросы и их хеши. Любой другой файл вопросов отклоняется. Контрольная выборка открывается только с HOLDOUT=open, итерация 6.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ export const BUILD = path.join(HERE, '../iteration-1/local/builds', CORPUS);
 export const LABELS = {
   '82b6456e8ad4e7061aa7de46e9711ce7b6100dc266efa1fe32926f56545d8658': 'dev',
   '0b98f3f604cb3ea51ac6b646698c2b47857974e0a399410d3e9b2eb8a88527ec': 'dev-refusals', // итерация 4, шесть вопросов без ответа
+  '84f347aad6146007936a1de20c2cb9e61300c12cf7d78567d93ff56fa537ff67': 'holdout', // хеш из receipt.json, записан при заморозке 26 декабря 2026 года
 };
 /** Переводы: только id и текст вопроса, разметку берём из файла выше. */
 export const TRANSLATIONS = {
@@ -21,6 +22,7 @@ const jsonl = (bytes) => bytes.toString('utf8').trimEnd().split('\n').map((l) =>
 
 /** Останавливается до чтения, если путь ведёт в local/holdout, в том числе через ссылку или короткое имя. */
 export function guard(file) {
+  if (process.env.HOLDOUT === 'open') return file;
   const forms = [path.resolve(file)];
   try { forms.push(fs.realpathSync.native(file)); } catch { /* файла нет, об этом скажет чтение */ }
   if (forms.some((p) => /[\\/]local[\\/]+holdout([\\/]|$)/i.test(p))) throw new Error('контрольная выборка закрыта до итерации 6');
