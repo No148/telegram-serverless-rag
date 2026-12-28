@@ -16,6 +16,7 @@ const state = {
   list: null,  // { items: [{ name, star, record? }], shown, error, loading }
   only: false, record: null, problem: null,
   why: null,   // разбор: { id, from: откуда открыт, tab, r: ответ endpoint, busy, error, open: раскрытые блоки }
+  rates: new Map(), // оценки этого запуска: ID вопроса → { good, busy, problem }
   unsynced: false, // выбор «Сохранять историю» сделан здесь, но в облако ещё не записан
 };
 const t = () => TEXT[state.lang];
@@ -25,7 +26,8 @@ const PATHS = {
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7', back: 'M20 12H4m7-7-7 7 7 7', retry: 'M3 10a9 9 0 1 1 1 7M3 4v6h6', settings: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
   spinner: 'M21 12a9 9 0 1 1-9-9', clock: 'M12 3a9 9 0 1 0 .01 0M12 7v5l3 2', offline: 'M3 3l18 18M2 9q2-2 5-2m3-1q7-1 12 3M5 13q3-3 7-2m4 1 3 1M9 17q3-2 6 0m-3 3h.1', alert: 'M10 5q2-4 4 0l8 14q1 2-2 2H4q-3 0-2-2zM12 10v4m0 3v.1',
   history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2', send: 'M12 20V4m-7 7 7-7 7 7', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.3', file: 'M14 3H7q-2 0-2 2v14q0 2 2 2h10q2 0 2-2V8zM14 3v5h5',
-  swap: 'M3 8h17l-4-4M21 16H4l4 4', open: 'M5 19 19 5M8 5h11v11', edit: 'm4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4', star: 'm12 2 3.1 6.5 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1z',
+  swap: 'M3 8h17l-4-4M21 16H4l4 4', open: 'M5 19 19 5M8 5h11v11', edit: 'm4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4', good: 'M7 11v9H4v-9zM7 11l4-8q3 0 2.5 4l-.5 3h6q2.5 0 2 2.5l-1.5 6q-.5 1.5-2 1.5H7', bad: 'M7 13V4H4v9zM7 13l4 8q3 0 2.5-4l-.5-3h6q2.5 0 2-2.5l-1.5-6q-.5-1.5-2-1.5H7',
+  star: 'm12 2 3.1 6.5 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1z',
 };
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(ns, 'svg'); const path = document.createElementNS(ns, 'path');
@@ -74,8 +76,20 @@ function outcome(r, card) {
     default: return [notice(t().broken, 'alert'), button(t().again, () => submit(renew(card)), 'retry')];
   }
 }
+/** Оценка ответа. Через сутки сервер её уже не примет, поэтому у старых записей истории кнопок нет. */
+function rating(r) {
+  if (!r.id || !['answer', 'refusal'].includes(r.state) || Date.now() - r.at >= DAY) return null;
+  const { good, problem } = state.rates.get(r.id) ?? {}; const one = (value, name) => el('button', { 'aria-pressed': String(good === value), onclick: () => rate(r.id, value) }, icon(name), t()[name]);
+  return [el('div.rate', { role: 'group', 'aria-label': t().rate }, one(true, 'good'), one(false, 'bad')), problem && notice(t()[problem], 'alert')];
+}
+async function rate(id, good) {
+  const was = state.rates.get(id) ?? {}; if (was.busy || was.good === good) return;
+  const put = (mark) => { state.rates.set(id, mark); state.cards.forEach((c) => { if (c.r.id === id) drawCard(c); }); if (state.screen === 'record') draw(); };
+  put({ good, busy: true }); const r = await call('rate', { id, good }).catch(() => null);
+  put(r?.state === 'rated' ? { good } : { good: was.good, problem: r ? 'rateClosed' : 'rateFailed' });
+}
 /** Кнопка разбора под источниками. У пустой выдачи и у вопроса, который не дошёл до сервера, разбирать нечего. */
-const result = (r, card) => el('div.result', null, outcome(r, card), r.id && r.sources?.length ? button(t().why, () => openWhy(r), 'info', '.why') : null);
+const result = (r, card) => el('div.result', null, outcome(r, card), r.id && r.sources?.length ? button(t().why, () => openWhy(r), 'info', '.why') : null, rating(r));
 const starButton = (on, onclick) => el('button.star', { 'aria-label': on ? t().unstar : t().star, 'aria-pressed': String(on), onclick }, icon('star'));
 function cardView(card) {
   const live = ['searching', 'waiting'].includes(card.r.state);

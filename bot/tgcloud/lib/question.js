@@ -12,6 +12,7 @@ import { takeQuestion } from './budget.js';
 import { DEPTH, fuseSections } from './rrf.js';
 import { activeVersion, chunksFor, dense, lexical } from './search.js';
 import { hexText } from './sha.js';
+import { count } from './stats.js';
 import { DAY_MS, brief, decide, decision, own, peek, question, reserve, retry, save } from './store.js';
 
 export const LIMIT = 1000;        // знаков в вопросе
@@ -108,10 +109,11 @@ export async function ask({ user, channel, key, text, ui, chatId }, about = {}) 
       const ans = failed('personal'); await decide(id, q, ans, Date.now() + spare(), 50);
       return view(id, q, ans);
     }
+    count(at, 'asked'); // не ждём: поиск дольше
     Object.assign(q, await search(version, asked, log));
   }
   catch (e) { await fail('search'); throw e; }
-  if (!q.sources.length) { await withDeadline(save(id, q), spare()); return view(id, q); }
+  if (!q.sources.length) { await Promise.all([withDeadline(save(id, q), spare()), count(at, 'empty')]); return view(id, q); }
 
   const before = await now(); const queued = queue(id, q, about); const r = await withDeadline(queued, Math.max(200, at + QUEUE_BY_MS - before));
   about.promised = Boolean(r.value); if (!r.value) log.queueError = r.timeout ? 'тайм-аут' : brief(r.error);

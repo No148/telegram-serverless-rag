@@ -47,7 +47,7 @@ const vector = (i) => ({ status: 200, text: async () => JSON.stringify({ success
 /** Модели и Telegram для одного вопроса. По умолчанию всё исправно. */
 function world({ embed = () => vector(299), model = () => ok('STATUS: answer\nUse `send_photo` [1].'), enqueue = async () => {}, api = () => {} } = {}) {
   kv.delete(questionKey(7, Date.now())); // независимый сценарий
-  calls = []; queued = []; guards = []; Object.assign(state, { skip: 0, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, reads: null, hide: null, stale: null });
+  calls = []; queued = []; guards = []; Object.assign(state, { skip: 0, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, kvSwap: null, reads: null, hide: null, stale: null });
   state.fetch = async (url, o) => { calls.push(url.includes('/ai/run/') ? 'embed' : 'model'); return (url.includes('/ai/run/') ? embed : model)(JSON.parse(o.body), url); };
   state.enqueue = async (...job) => { calls.push('enqueue'); await enqueue(job[0]); (job[0] === 'watch' ? guards : queued).push(job); };
   state.api = async (method, p) => { calls.push([method, p]); await api(method, p); return { message_id: 55 }; };
@@ -73,7 +73,7 @@ await write('Вопрос'); const once = calls.length; await write('Вопро�
   globalThis.fakeSecrets.OWNER_ID = 0; const site = globalThis.fakeSecrets.SITE_URL; delete globalThis.fakeSecrets.SITE_URL; const { default: closed } = await import(`${T}handlers/message.js?closed`); world(); const say = (text, from) => closed({ chat: { id: 1, type: 'private' }, from: { id: from }, text }, { update: { update_id: ++updates } });
   await say('Вопрос', 7); await say('Вопрос', 0); assert.deepEqual(calls, []); await say('/start', 8); assert.match(last().text, /<code>8<\/code>/); globalThis.fakeSecrets.OWNER_ID = 7; globalThis.fakeSecrets.SITE_URL = site;
   // В старом secrets.js нет SITE_URL: бот работает без кнопки. Неверный адрес тоже не ставим
-  const { siteOf, whyButton } = await import(`${T}lib/page.js?closed`); assert.deepEqual(whyButton('a', 'ru'), {}); assert.deepEqual(['https://a.b', 'https://a.b/', 'https://a.b/x', '', undefined, 0, 'http://a.b/', 'https://a', 'https://a.b/?x=1', 'https://a.b/#x', 'https://a b.c/'].map(siteOf), ['https://a.b/', 'https://a.b/', 'https://a.b/x/', ...Array(8).fill(null)]);
+  const { siteOf, buttons } = await import(`${T}lib/page.js?closed`); assert.deepEqual(buttons('a', 'ru'), {}); assert.equal(buttons('a', 'ru', { rate: true }).reply_markup.inline_keyboard.length, 1); assert.deepEqual(['https://a.b', 'https://a.b/', 'https://a.b/x', '', undefined, 0, 'http://a.b/', 'https://a', 'https://a.b/?x=1', 'https://a.b/#x', 'https://a b.c/'].map(siteOf), ['https://a.b/', 'https://a.b/', 'https://a.b/x/', ...Array(8).fill(null)]);
 }
 // Команды и неподходящие сообщения моделей не вызывают
 world(); await write('/start'); assert.match(last().text, /Cloudflare Workers AI/); await write(undefined, { photo: [] }); assert.match(last().text, /текстом/); await write('я'.repeat(1001)); assert.match(last().text, /1000 знаков/); assert.deepEqual(new Set(names()), new Set(['sendMessage']));
@@ -426,6 +426,53 @@ console.log('Разбор поиска: проверено');
   await access({ mode: 'public' }); fresh(); state.kvGet = (key) => { if (key === 'access') throw new Error('kv'); }; assert.equal(await closed(7), false); calls = []; await assert.rejects(by(8), /kv/); await assert.rejects(service.result({ user: 8 }), /kv/); await write('Как?', { from: { id: 8 } }); assert.deepEqual(names(), ['sendMessage']); assert.match(last().text, /^Не получилось обработать/);
   world(); kv.delete('access'); }
 console.log('Режимы доступа: проверено');
+
+// Оценка ответа и дневные счётчики
+{ const { default: press } = await import(`${T}handlers/callback_query.js`); const { default: rateIt } = await import(`${T}endpoints/rate.js`); const { default: stats } = await import(`${T}tasks/stats.js`);
+  const today = () => new Date(Date.now()).toISOString().slice(0, 10); const reset = (options) => { world(options); setSpent(0); for (const k of [...kv.keys()]) if (k.startsWith('stat:')) kv.delete(k); }; const row = async () => (await stats()).at(-1);
+  const tap = (data, from = { id: 7, language_code: 'ru' }) => press({ id: 'cb', from, data, message: { chat: { id: 70 }, message_id: 55 } }, {}); const vote = (q, good, user = 7) => rateIt({ id: q, good }, { initData: { user: { id: user } } });
+  const rates = () => last().reply_markup.inline_keyboard.at(-1).map((b) => b.text); const toast = () => sent().filter(([m]) => m === 'answerCallbackQuery').at(-1)[1].text; const votes = async () => { const { good, bad } = await row(); return [good, bad]; };
+  const none = { model: () => ok('STATUS: none\nНет.') };
+
+  // Кнопки приходят вместе с ответом при любом способе доставки. У обещания, сбоя и пустой выдачи их нет
+  const rows = () => last().reply_markup.inline_keyboard;
+  for (const api of [() => {}, refuse((m, p) => m === 'editMessageText' && p.parse_mode), refuse((m) => m === 'editMessageText'), refuse((m, p) => m === 'editMessageText' || (p.parse_mode && !/готовлю/.test(p.text)))]) {
+    reset({ api }); await write('Как?'); assert.equal(rows().length, 1); await answerNow(); assert.deepEqual(rows()[1], [{ text: 'Полезно', callback_data: `r:${id}:1` }, { text: 'Не помогло', callback_data: `r:${id}:0` }]); assert.ok(rows()[1].every((b) => Buffer.byteLength(b.callback_data) <= 64)); }
+  reset(none); await write('How?'); await answerNow(); assert.deepEqual(rates(), ['Helpful', 'Not helpful']); reset({ model: down }); await write('Как?'); await answerNow(); assert.equal(rows().length, 1);
+  reset(); await write('Как?'); queued.length = 0; await watchNow(); assert.equal(rows().length, 1); // сторож прислал разделы без ответа
+
+  // Оценка из чата, повторное нажатие и смена. Текста и ID автора в записи нет
+  reset(); await write('Как?'); await answerNow(); await tap(`r:${id}:1`); assert.equal(toast(), 'Спасибо, оценка сохранена.'); assert.deepEqual([sent().at(-1)[0], last().chat_id, last().message_id, rates()], ['editMessageReplyMarkup', 70, 55, ['✓ Полезно', 'Не помогло']]); assert.equal(rows()[0][0].text, 'Почему этот результат?');
+  assert.deepEqual(kv.get(`rate:${id}`), { good: true, lang: 'ru', channel: 'chat', state: 'answer' }); assert.equal(ttls.get(`rate:${id}`), 30 * 86400); await tap(`r:${id}:1`); assert.deepEqual(await votes(), [1, 0]); await tap(`r:${id}:0`); assert.deepEqual([await votes(), rates()], [[0, 1], ['Полезно', '✓ Не помогло']]);
+  await Promise.all([tap(`r:${id}:1`), tap(`r:${id}:1`), tap(`r:${id}:0`)]); assert.equal((await votes()).reduce((a, b) => a + b), 1); assert.equal((await votes())[0] === 1, kv.get(`rate:${id}`).good); // одновременные нажатия
+  // Сторож доставил ответ ещё раз: оценка на месте
+  { const kept = kv.get(`rate:${id}`); const was = await votes(); kv.delete(`delivery:${id}`); await watchNow(); assert.match(last().text, ANSWER); assert.deepEqual([kv.get(`rate:${id}`), await votes()], [kept, was]); }
+  // Обычное чтение оценки отстало: последняя всё равно верна
+  await tap(`r:${id}:0`); state.stale = (k, o) => (k === `rate:${id}` && !o?.consistent ? { good: true, lang: 'ru', channel: 'chat', state: 'answer' } : null); await tap(`r:${id}:1`); state.stale = null; assert.deepEqual([kv.get(`rate:${id}`).good, await votes()], [true, [1, 0]]);
+  // Mini App: то же правило. Ответ ещё не виден обычному чтению
+  reset(none); const a = await app('Как?'); assert.deepEqual(await vote(a.id, true), { state: 'unknown' }); await answerNow(); state.hide = (k, o) => !o?.consistent && k.startsWith('ans:'); assert.deepEqual(await vote(a.id, false), { state: 'rated', good: false, lang: 'ru' }); state.hide = null; assert.deepEqual(kv.get(`rate:${a.id}`), { good: false, lang: 'ru', channel: 'app', state: 'refusal' });
+
+  // Чужой, неверный и истёкший. Ничего не записываем, но на нажатие всегда отвечаем
+  { const kept = JSON.stringify([...kv]); for (const user of [8, 0, null]) assert.deepEqual(await vote(a.id, true, user), { state: 'unknown' }); for (const [q, good] of [[a.id, 1], [a.id, 'true'], [a.id, undefined], ['x', true], [null, true], [{}, true]]) assert.deepEqual(await vote(q, good), { state: 'invalid' });
+    assert.deepEqual(await vote('f'.repeat(32), true), { state: 'unknown' }); await tap(`r:${a.id}:1`, { id: 8, language_code: 'en' }); assert.equal(toast(), 'This answer can’t be rated.');
+    for (const data of [undefined, '', 'r', `r:${a.id}`, `r:${a.id}:2`, `r:${a.id}:1:`, `r:${a.id.slice(1)}:1`, 'x'.repeat(64)]) { const n = calls.length; await tap(data); assert.deepEqual(names().slice(n), ['answerCallbackQuery']); assert.equal(toast(), undefined); } assert.equal(JSON.stringify([...kv]), kept); }
+  reset({ model: down }); const f = await app('Как?'); await answerNow(); assert.deepEqual(await vote(f.id, true), { state: 'unknown' }); // оценивать нечего
+  { reset(); await write('Как?'); await answerNow(); const day = today(); const { expires } = await read(id); jump(expires - Date.now() - 5000); await tap(`r:${id}:1`); assert.notEqual(today(), day); assert.deepEqual((await stats({ days: 2 })).map((x) => [x.day, x.good]), [[day, 1], [today(), 0]]); // относим к суткам вопроса
+    jump(5001); await tap(`r:${id}:0`); assert.match(toast(), /в течение суток/); assert.equal(kv.get(`rate:${id}`).good, true); }
+  // kv или Telegram недоступны: сообщаем о сбое, оценка без галочки всё равно записана
+  reset(); await write('Как?'); await answerNow(); state.kvSwap = () => { throw new Error('kv'); }; await tap(`r:${id}:1`); assert.match(toast(), /^Не получилось сохранить оценку/); assert.ok(!kv.has(`rate:${id}`)); state.kvSwap = null;
+  state.api = async (method, p) => { calls.push([method, p]); throw new Error('Telegram'); }; await tap(`r:${id}:1`); assert.equal(kv.get(`rate:${id}`).good, true);
+
+  // Каждый вопрос считаем один раз, повторы и сторож ничего не добавляют
+  reset(); await write('Как?'); await write('Как?', {}, update); await answerNow(); await watchNow(); await task({ id }); await app('Как?', 'st1'); await app('Как?', 'st1'); await answerNow();
+  world(none); await app('Как?'); await answerNow(); world({ model: down }); await app('Как?'); await answerNow(); world({ embed: down }); await app('Как это?'); world(); await app('Как?'); queued.length = 0; await watchNow(); await watchNow(); setSpent(LIMIT); await app('Как?'); await answerNow(); setSpent(150);
+  kv.set(questionKey(7, Date.now()), 10); await app('Как?'); assert.deepEqual(await row(), { day: today(), asked: 7, answer: 2, refusal: 1, empty: 1, failed: { limit: 1, model: 1, interrupted: 1 }, personal: 1, good: 0, bad: 0, neurons: 1.5 });
+  const keys = [...kv.keys()].filter((k) => k.startsWith('stat:')); assert.ok(keys.length && keys.every((k) => ttls.get(k) === 30 * 86400 && /^stat:\d{4}-\d\d-\d\d:[a-z]+$/.test(k)));
+  assert.equal((await stats()).length, 3); assert.equal((await stats({ days: 30 })).length, 30); for (const days of [0, 31, 1.5, '3', -1]) await assert.rejects(stats({ days }), /days/);
+  // Счётчики не работают или зависли: вопрос, ответ и оценка от них не зависят
+  for (const bad of [() => { throw new Error('kv'); }, hang]) { reset(); state.kvIncr = (k) => (k.startsWith('stat:') ? bad() : null); await write('Как?'); await answerNow(); assert.match(last().text, ANSWER); await tap(`r:${id}:1`); assert.equal(kv.get(`rate:${id}`).good, true); }
+  world(); }
+console.log('Оценка и дневные счётчики: проверено');
 // Примеры для Mini App: у каждого те же поля, типы, состояние и причина, что у настоящего ответа сервиса
 { const { examples } = JSON.parse(fs.readFileSync(path.join(HERE, 'examples.json'), 'utf8')); let k = 0; const key = () => `example-${++k}`;
   const shape = (x) => (Array.isArray(x) ? (x.length ? [shape(x[0])] : []) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((f) => [f, ['state', 'reason', 'method', 'lang'].includes(f) ? x[f] : shape(x[f])])) : typeof x);

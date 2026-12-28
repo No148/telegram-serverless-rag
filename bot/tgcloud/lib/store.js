@@ -6,6 +6,7 @@
 //   delivery:<id>  только чат: итог доставлен
 import { kv } from 'sdk';
 import { now, withDeadline } from './clock.js';
+import { count, nameOf } from './stats.js';
 
 export const DAY_MS = 86400e3;
 export const brief = (e) => String(e?.message ?? e).slice(0, 160);
@@ -15,8 +16,8 @@ export async function retry(go, times = 3) { for (let left = times; ; left--) tr
 const FRESH = { consistent: true };
 const rest = (q) => ({ ttl: Math.max(1, Math.ceil((q.expires - Date.now()) / 1000)) });
 
-/** Журнал времени без текстов. Его сбой не должен портить ответ. */
-export const note = (id, step, value) => kv.set(`log:${id}:${step}`, value, { ttl: 14 * 86400 }).catch(() => {});
+/** Журнал времени без текстов, трое суток: tasks/log читает его целиком. Его сбой не должен портить ответ. */
+export const note = (id, step, value) => kv.set(`log:${id}:${step}`, value, { ttl: 3 * 86400 }).catch(() => {});
 
 /** false: вопрос с таким ID уже есть. */
 export const reserve = (id, q) => kv.add(`q:${id}`, q, rest(q));
@@ -30,9 +31,10 @@ export const decision = (id) => retry(() => kv.get(`ans:${id}`, FRESH));
 /** Обычное чтение для опроса: запись может появиться с небольшой задержкой. fresh: последнее значение, такие чтения платформа ограничивает. */
 export const peek = (id, fresh = false) => kv.getMany([`q:${id}`, `ans:${id}`], fresh ? FRESH : {});
 
-/** Записывает итог, если его ещё нет, и возвращает действующий. При сбое базы повторяет до времени by через every мс. */
+/** Записывает итог, если его ещё нет, и возвращает действующий. Записавший добавляет итог в дневной счётчик, поэтому каждый вопрос считаем один раз.
+ * При сбое базы повторяет до времени by через every мс. */
 export async function decide(id, q, ans, by, every = 300) {
-  for (;; await pause(every)) try { if (await kv.add(`ans:${id}`, ans, rest(q))) return { ans, own: true }; break; } catch (e) { if ((await now()) >= by) throw e; }
+  for (;; await pause(every)) try { if (!(await kv.add(`ans:${id}`, ans, rest(q)))) break; await count(q.at, nameOf(ans)); return { ans, own: true }; } catch (e) { if ((await now()) >= by) throw e; }
   return { ans: await decision(id), own: false };
 }
 

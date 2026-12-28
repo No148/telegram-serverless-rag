@@ -83,6 +83,11 @@ footer button:not(.danger) { color:var(--muted) }
 .actions { display:flex; flex-wrap:wrap; column-gap:20px }
 .why { width:100%; justify-content:flex-start; border-top:1px solid var(--line) }
 .result>.why { margin:8px 0 -8px }
+.rate { display:flex; flex-wrap:wrap; column-gap:24px; margin:8px 0 -8px; border-top:1px solid var(--line) }
+.rate button { color:var(--muted) }
+.rate [aria-pressed=true] { color:var(--blue) }
+.rate [aria-pressed=true] path { fill:color-mix(in srgb,currentColor 25%,transparent) }
+.rate+.notice { margin:12px 0 8px }
 .star { margin-left:auto }
 .star[aria-pressed=true] svg { fill:var(--blue); color:var(--blue) }
 .notice { display:flex; align-items:flex-start; gap:10px; line-height:23px; margin:16px 0 }
