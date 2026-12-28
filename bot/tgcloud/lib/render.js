@@ -13,7 +13,7 @@ const TEXT = {
     wait: 'Нашёл разделы, готовлю короткий ответ…',
     failed: 'Подготовить ответ не удалось. Подходящие разделы:',
     limited: 'Лимит ответов на сегодня исчерпан, он обновится в 00:00 UTC. Подходящие разделы:',
-    sources: 'Источники:', near: 'Ближайшие разделы:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:',
+    sources: 'Источники:', near: 'Похожие разделы, но ответа в них может не быть:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:',
   },
   en: {
     start: 'Ask a question about the Telegram Bot API in English or Russian, and I will answer from the official docs with links to the sections.\n\nFirst I send the sections I found, then replace them with a short answer in a few seconds.\n\nYour question goes to an external service, Cloudflare Workers AI, which runs the search and answer models. Do not send tokens or personal data. The model can be wrong, so check the answer against the link.',
@@ -25,7 +25,7 @@ const TEXT = {
     wait: 'Found some sections, preparing a short answer…',
     failed: 'I could not prepare an answer. Sections that may help:',
     limited: 'Today\'s answer limit is used up. It resets at 00:00 UTC. Sections that may help:',
-    sources: 'Sources:', near: 'Closest sections:', unsourced: 'The model gave no source, so check the answer against these sections:',
+    sources: 'Sources:', near: 'Similar sections, but they may not have the answer:', unsourced: 'The model gave no source, so check the answer against these sections:',
   },
 };
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');

@@ -31,7 +31,7 @@ assert.equal(markup('См. https://evil.example/x?a=1&b=2 и [тут](t.me/evil)
 assert.equal(markup('<a href="x">\u00000\u0000 `` ` ``', src), '&lt;a href=&quot;x&quot;&gt;0 <code>`</code>');
 const view = (raw, lang = 'ru') => answer(lang, parseReply(raw, 3), src);
 assert.match(view('STATUS: answer\nДа [2].').plain, /^Да \[2\]\.\n\nИсточники:\n\[2\] A <b> & "c": https:\S+#s2$/); assert.match(view('STATUS: answer\nДа [2].').html, /\[2\] <a href="https:\S+#s2">A &lt;b&gt; &amp; &quot;c&quot;<\/a>$/);
-assert.match(view('STATUS: none\nNo [1].', 'en').plain, /Closest sections:\n\[1\][^]*\[3\]/); assert.match(view('STATUS: answer\nДа.').plain, /не указала источник[^]*\[1\][^]*\[3\]/);
+assert.match(view('STATUS: none\nNo [1].', 'en').plain, /Similar sections, but they may not have the answer:\n\[1\][^]*\[3\]/); assert.match(view('STATUS: answer\nДа.').plain, /не указала источник[^]*\[1\][^]*\[3\]/);
 assert.match(found('ru', src, { semantic: true, queued: true }).plain, /^Нашёл разделы, готовлю/); assert.match(found('en', src, { semantic: false, queued: true }).plain, /^Search by meaning is unavailable[^]*preparing/);
 assert.match(failed('ru', src, { semantic: true }).plain, /^Подготовить ответ не удалось/);
 console.log('Разбор ответа и сообщения: проверено');
