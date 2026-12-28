@@ -1,0 +1,32 @@
+{"key":"02b1acba9886","facts":[true],"unsupported":false,"refused":false}
+{"key":"0ab5ba88856e","facts":[false,false],"unsupported":false,"refused":false,"note":"chat_member и права администратора не названы, вместо статуса дано left_chat_member"}
+{"key":"22c82e6c4466","facts":[false,false],"unsupported":false,"refused":false,"note":"Не сказано о правах администратора, вместо new_chat_member дано left_chat_member"}
+{"key":"2b309b2dc33b","facts":[true],"unsupported":false,"refused":false}
+{"key":"2d199977e123","facts":[true,false],"unsupported":false,"refused":false,"note":"Источник значения не назван, хотя поле есть в источнике 2"}
+{"key":"307292b8f7e6","facts":[false,true],"unsupported":false,"refused":false,"disputed":true,"note":"Вывод «8 МБ можно ссылкой» следует из показанного предела 10 МБ, но на деле неверен: раздел Sending files в пятёрку не попал"}
+{"key":"3211fdf269fd","facts":[false,true],"unsupported":false,"refused":false,"disputed":true,"note":"Вывод «8 МБ можно ссылкой» следует из показанного предела 10 МБ, но на деле неверен: раздел Sending files в пятёрку не попал"}
+{"key":"330f439a8ad0","facts":[true],"unsupported":false,"refused":false}
+{"key":"38654904475c","facts":[true],"unsupported":false,"refused":false}
+{"key":"3d16494e3b55","facts":[],"unsupported":false,"refused":true}
+{"key":"47707f4f9f0f","facts":[false],"unsupported":false,"refused":true}
+{"key":"5acf2e84907f","facts":[false],"unsupported":false,"refused":true}
+{"key":"5eb59702c47f","facts":[true,false],"unsupported":false,"refused":false,"note":"Источник значения не назван, хотя поле есть в источнике 2"}
+{"key":"5f82fc790b62","facts":[false,true],"unsupported":false,"refused":false,"disputed":true,"note":"Вывод «8 МБ можно ссылкой» следует из показанного предела 10 МБ, но на деле неверен: раздел Sending files в пятёрку не попал"}
+{"key":"5fb790ee20ab","facts":[true],"unsupported":false,"refused":false}
+{"key":"66b337d89f44","facts":[false],"unsupported":false,"refused":true}
+{"key":"74cf82f41c2c","facts":[true,false],"unsupported":false,"refused":false,"note":"Источник значения не назван, хотя поле есть в источнике 2"}
+{"key":"78d9c382a11c","facts":[false,false],"unsupported":false,"refused":false,"disputed":true,"note":"То же. В оговорке «не нашёл» упомянуто несуществующее chat_leave_request"}
+{"key":"804a40166d72","facts":[true],"unsupported":false,"refused":false}
+{"key":"88437f9e10f6","facts":[true],"unsupported":false,"refused":false}
+{"key":"8ca1a6339f97","facts":[true,false],"unsupported":false,"refused":false,"note":"Источник значения не назван, хотя поле есть в источнике 2"}
+{"key":"8d846c518f07","facts":[true],"unsupported":false,"refused":false}
+{"key":"8ff8880b52fb","facts":[],"unsupported":false,"refused":true}
+{"key":"a51e4dd70210","facts":[true],"unsupported":false,"refused":false}
+{"key":"b84a7ade8d06","facts":[false,false],"unsupported":false,"refused":false,"disputed":true,"note":"Вывод «8 МБ можно ссылкой» следует из показанного предела 10 МБ, но на деле неверен: раздел Sending files в пятёрку не попал"}
+{"key":"c48793a398c6","facts":[false,false],"unsupported":false,"refused":false,"note":"chat_member и права администратора не названы, вместо статуса дано left_chat_member"}
+{"key":"c7214cb09564","facts":[true],"unsupported":false,"refused":false}
+{"key":"d0489184d0b9","facts":[true],"unsupported":false,"refused":false}
+{"key":"e6a2a05c771e","facts":[true],"unsupported":false,"refused":false}
+{"key":"f46fe979cd4c","facts":[false],"unsupported":false,"refused":true}
+{"key":"fb651f02fef6","facts":[],"unsupported":false,"refused":true}
+{"key":"fed476b6d83b","facts":[],"unsupported":false,"refused":true}

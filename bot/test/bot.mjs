@@ -65,9 +65,9 @@ await answerNow(); assert.deepEqual(names().slice(5), ['model', 'editMessageText
 world({ model: (body) => { assert.match(body.model, /gemma-4-26b/); assert.match(body.messages[1].content, /^EXCERPTS\n\n\[1\]\nTypes > Section 149\nsend photo word298\nTypes > Section 149\nsend photo word299\n\n\[2\]/); assert.match(body.messages[1].content, /How\?\n\nReply in English\.$/); return ok('STATUS: answer part\nYes `[1]` [8].'); } });
 await write('How?'); await answerNow(); assert.match(last().text, /^Yes <a [^>]+>\[1\]<\/a>\.\n\nSources:\n\[1\] /);
 
-// Доступ: чужой, группа, канал без отправителя и повторная доставка ничего не вызывают
-world(); for (const more of [{ from: { id: 8 } }, { from: { id: 8 }, text: '/start' }, { from: { id: '7' } }, { chat: { id: 7, type: 'group' } }, { from: undefined }]) await write('Вопрос', more);
-const before = kv.size; await write('Вопрос', { from: { id: 9 } }); assert.deepEqual(calls, []); assert.equal(kv.size, before);
+// Доступ: группа, канал без отправителя и повторная доставка ничего не вызывают. Постороннему один ответ в сутки, вопрос не сохраняем
+world(); for (const more of [{ chat: { id: 7, type: 'group' } }, { chat: { id: 7, type: 'group' }, from: { id: 8 } }, { from: undefined }]) await write('Вопрос', more); assert.deepEqual(calls, []);
+{ const before = kv.size; await write('Вопрос', { from: { id: 9 } }); assert.match(last().text, /^Доступ сейчас ограничен/); await write('/start', { from: { id: 9 } }); await write('Ещё', { from: { id: 9 } }); assert.deepEqual(names(), ['sendMessage']); assert.deepEqual([kv.size, ttls.get('closed:9')], [before + 1, 86400]); await write('/start', { from: { id: 10, language_code: 'en' } }); assert.match(last().text, /^Access is limited/); }
 await write('Вопрос'); const once = calls.length; await write('Вопрос', {}, update); assert.equal(calls.length, once);
 { // Владелец не вписан: бот закрыт для всех, на /start называет человеку только его ID
   globalThis.fakeSecrets.OWNER_ID = 0; const site = globalThis.fakeSecrets.SITE_URL; delete globalThis.fakeSecrets.SITE_URL; const { default: closed } = await import(`${T}handlers/message.js?closed`); world(); const say = (text, from) => closed({ chat: { id: 1, type: 'private' }, from: { id: from }, text }, { update: { update_id: ++updates } });
@@ -255,7 +255,7 @@ const LIST = (r) => r.sources.map((s) => s.url); const plain = ({ id: _, at, exp
   // Ответ с ID потерялся: по ключу находим и ожидание, и готовый итог
   world(); await app('Как?', 'k4'); const back = await findKey('k4'); assert.equal(back.state, 'waiting'); await answerNow(); assert.equal((await read(back.id)).state, 'answer'); assert.equal(models(), 1); }
 // Доступ проверяем до записей и моделей. Чужой, истёкший и несуществующий вопросы неразличимы
-{ world(); const size = kv.size; for (const user of [8, 0, '7', undefined]) { const who = { user, channel: 'app', key: 'k5' }; assert.deepEqual(await service.ask({ ...who, text: 'Как?' }), { state: 'closed' }); assert.deepEqual(await service.find(who), { state: 'closed' }); assert.deepEqual(await service.result({ user, id: idOf('app', 'k1') }), { state: 'closed' }); }
+{ world(); const size = kv.size; for (const user of [8, 0, '7', undefined]) { const who = { user, channel: 'app', key: 'k5' }; assert.deepEqual(await service.ask({ ...who, text: 'Как?' }), { state: 'closed' }); assert.deepEqual(await service.result({ user }), { state: 'closed' }); assert.deepEqual(await service.find(who), { state: 'unknown' }); assert.deepEqual(await service.result({ user, id: idOf('app', 'k1') }), { state: 'unknown' }); }
   for (const [text, key, reason] of [['', 'k5', 'empty'], ['  ', 'k5', 'empty'], [undefined, 'k5', 'empty'], [{}, 'k5', 'empty'], ['я'.repeat(1001), 'k5', 'long'], ['Как?', '', 'key'], ['Как?', 'a:b', 'key'], ['Как?', 'x'.repeat(65), 'key'], ['Как?', 5, 'key'], ['Как?', null, 'key']]) assert.deepEqual(await app(text, key), { state: 'invalid', reason });
   assert.deepEqual(await service.ask({ ...ME, channel: 'x', key: 'k5', text: 'Как?' }), { state: 'invalid', reason: 'key' }); assert.equal(kv.size, size); assert.deepEqual(calls, []);
   const mine = await app('Как?'); await answerNow(); const foreign = idOf('app', 'k6', 8); kv.set(`q:${foreign}`, { ...kv.get(`q:${mine.id}`), user: 8 }); kv.set(`ans:${foreign}`, kv.get(`ans:${mine.id}`));
@@ -336,7 +336,7 @@ const LIST = (r) => r.sources.map((s) => s.url); const plain = ({ id: _, at, exp
   const [send, look, seek] = await Promise.all(['ask', 'result', 'find'].map(async (name) => (await import(`${T}endpoints/${name}.js`)).default)); const as = (user) => ({ initData: { user: { id: user } } });
   world(); setSpent(0); const a = await send({ key: 'e1', text: 'Как?', user: 8, channel: 'chat' }, as(7)); assert.equal(a.state, 'waiting'); assert.equal(a.id, idOf('app', 'e1')); await answerNow();
   assert.deepEqual([(await look({ id: a.id }, as(7))).state, (await look({ id: a.id }, as(7))).question], ['answer', 'Как?']); assert.deepEqual(await seek({ key: 'e1' }, as(7)), await look({ id: a.id }, as(7)));
-  const n = calls.length; for (const r of [send({ key: 'e2', text: 'Как?', user: 7 }, as(8)), look({ id: a.id, user: 7 }, as(8)), seek({ key: 'e1' }, as(8))]) assert.deepEqual(await r, { state: 'closed' }); assert.deepEqual(await look({}, as(7)), { state: 'unknown' }); assert.equal(calls.length, n);
+  const n = calls.length; for (const r of [send({ key: 'e2', text: 'Как?', user: 7 }, as(8)), look({ user: 7 }, as(8))]) assert.deepEqual(await r, { state: 'closed' }); for (const r of [look({ id: a.id, user: 7 }, as(8)), seek({ key: 'e1' }, as(8))]) assert.deepEqual(await r, { state: 'unknown' }); assert.deepEqual(await look({}, as(7)), { state: 'unknown' }); assert.equal(calls.length, n);
   // Язык: один идентификатор получает язык интерфейса, остальные вопросы свой. В чате интерфейса нет
   for (const [text, ui, want, name] of [['sendPhoto', 'ru', 'ru', 'Russian'], ['sendPhoto', 'en', 'en', 'English'], ['sendPhoto', undefined, 'en', 'English'], ['sendPhoto', 'constructor', 'en', 'English'], ['How to send?', 'ru', 'en', 'English'], ['Как?', 'en', 'ru', 'Russian']]) {
     let asked; world({ model: (body) => { asked = body.messages[1].content; return ok('STATUS: answer\nДа [1].'); } }); const r = await send({ key: `l${text.length}${ui}`, text, ui }, as(7)); assert.equal(r.lang, want, `${text} ${ui}`); await answerNow(); assert.ok(asked.endsWith(`Reply in ${name}.`), `${text} ${ui}`);
@@ -381,7 +381,7 @@ const urls = (r, name) => r.lists[name]?.map((i) => r.sections[i].section); cons
   world({ embed: down }); const a = await app('send word42'); const r = await why(a.id); assert.deepEqual([r.method, r.lists.dense, r.lists.rrf, r.lists.bm25.length, r.times.bm25, r.times.rrf], ['bm25', null, null, 5, null, null]); assert.deepEqual(r.sections.map((x) => [x.n, x.dense, x.rrf]), [1, 2, 3, 4, 5].map((k) => [k, null, null])); assert.deepEqual(r.sections.map((x) => x.url), LIST(a));
 }
 { // Доступ: неверный ID, чужой, несуществующий, без разделов, истёкший, нет прав
-  world(); setSpent(0); const a = await app('Как?'); await answerNow(); for (const bad of ['', 'x', '17', null, undefined, 5, {}, a.id.toUpperCase(), `${a.id}0`]) assert.deepEqual(await why(bad), { state: 'invalid' }); for (const user of [8, 0, null]) assert.deepEqual(await why(a.id, user), { state: 'closed' });
+  world(); setSpent(0); const a = await app('Как?'); await answerNow(); for (const bad of ['', 'x', '17', null, undefined, 5, {}, a.id.toUpperCase(), `${a.id}0`]) assert.deepEqual(await why(bad), { state: 'invalid' }); for (const user of [8, 0, null]) { assert.deepEqual(await why(a.id, user), { state: 'unknown' }); assert.deepEqual(await why('f'.repeat(32), user), { state: 'unknown' }); }
   const foreign = idOf('app', 'why', 8); kv.set(`q:${foreign}`, { ...kv.get(`q:${a.id}`), user: 8 }); kv.set(`own:${foreign}`, 8); assert.deepEqual(await why(foreign), { state: 'unknown' }); kv.delete(`q:${foreign}`); assert.deepEqual(await why(foreign), { state: 'unknown' }); assert.deepEqual(await why(sha('нет').slice(0, 32)), { state: 'unknown' });
   world({ embed: down }); const none = await app('Как это?'); assert.deepEqual(await why(none.id), { state: 'unknown' });
   // Запись ещё не видна обычному чтению: перепроверяем один раз
@@ -403,6 +403,29 @@ const urls = (r, name) => r.lists[name]?.map((i) => r.sections[i].section); cons
 }
 assert.equal(fs.readFileSync(path.join(HERE, T, 'lib/rrf.js'), 'utf8').replaceAll('\r\n', '\n'), fs.readFileSync(path.join(EXP, 'iteration-0/tgcloud/lib/rrf.js'), 'utf8').replaceAll('\r\n', '\n')); // копия расчёта из итерации 3
 console.log('Разбор поиска: проверено');
+
+// Режимы доступа: владелец, список, все. Меняются без выкладки, для обоих каналов сразу
+{ const { default: access } = await import(`${T}tasks/access.js`); const fresh = (options) => { world(options); setSpent(0); for (const u of [8, 9]) { kv.delete(questionKey(u, Date.now())); kv.delete(`closed:${u}`); } };
+  let k = 0; const by = (user, text = 'Как?') => service.ask({ user, channel: 'app', key: `acc-${++k}`, text }); const closed = async (user) => (await by(user)).state === 'closed';
+  fresh(); kv.delete('access'); assert.deepEqual(await access(), { mode: 'owner', guests: 0 }); assert.equal(kv.has('access'), false); assert.deepEqual([await closed(7), await closed(8)], [false, true]);
+  // Испорченная запись закрывает доступ всем, кроме владельца
+  for (const bad of ['public', 5, [], { mode: 'public' }, { mode: 'all', guests: [] }, { mode: 'list', guests: ['8'] }, { mode: 'public', guests: 8 }]) { fresh(); kv.set('access', bad); assert.deepEqual([await closed(7), await closed(8)], [false, true], JSON.stringify(bad)); }
+  // Список: гость до включения режима не допущен, ID наружу не выводим
+  kv.delete('access'); fresh(); assert.deepEqual(await access({ add: 8 }), { mode: 'owner', guests: 1 }); assert.equal(await closed(8), true); assert.deepEqual(await access({ mode: 'list' }), { mode: 'list', guests: 1 }); await access({ add: 8 });
+  assert.deepEqual([await closed(7), await closed(8), await closed(9)], [false, false, true]); assert.deepEqual([await service.result({ user: 8 }), await service.result({ user: 9 })], [{ state: 'unknown' }, { state: 'closed' }]); assert.deepEqual(await access({ remove: 8 }), { mode: 'list', guests: 0 }); assert.equal(await closed(8), true);
+  await Promise.all([access({ add: 8 }), access({ add: 9 })]); assert.deepEqual(kv.get('access').guests.toSorted(), [8, 9]); // одновременные правки не теряются
+  const was = JSON.stringify(kv.get('access')); for (const bad of [{ mode: 'all' }, { mode: null }, { Mode: 'owner' }, { add: '8' }, { add: 0 }, { remove: 1.5 }]) await assert.rejects(access(bad), /поле|режим|гость/); assert.equal(JSON.stringify(kv.get('access')), was);
+  // Для всех: у каждого свой личный лимит, чужой вопрос и разбор недоступны, группа и неверный ID по-прежнему закрыты
+  await access({ mode: 'public' }); fresh(); kv.set(questionKey(8, Date.now()), 10); assert.equal((await by(8)).reason, 'personal'); const nine = await by(9); assert.equal(nine.state, 'waiting'); await answerNow();
+  assert.deepEqual([(await service.result({ user: 9, id: nine.id })).state, await service.result({ user: 8, id: nine.id }), (await why(nine.id, 9)).state, await why(nine.id, 8), await why(nine.id, 7)], ['answer', { state: 'unknown' }, 'ready', { state: 'unknown' }, { state: 'unknown' }]); for (const user of [0, -1, '8', undefined, null]) assert.equal(await closed(user), true);
+  fresh(); await write('Как?', { from: { id: 8 }, chat: { id: 80, type: 'private' } }); assert.equal(last().chat_id, 80); await answerNow(); assert.equal(last().chat_id, 80); assert.match(last().text, ANSWER); const n = calls.length; await write('Как?', { from: { id: 8 }, chat: { id: 81, type: 'group' } }); assert.equal(calls.length, n);
+  // Доступ закрыли после вопроса: ответ приходит в оба канала, разбор открывается, новый вопрос не принимаем
+  fresh(); const mine = await by(8); await write('Как?', { from: { id: 9 }, chat: { id: 90, type: 'private' } }); const chatId = idOf('chat', update, 9); await access({ mode: 'owner' }); await answerNow(); assert.equal(last().chat_id, 90); assert.match(last().text, ANSWER);
+  assert.deepEqual([(await service.result({ user: 8, id: mine.id })).state, (await service.find({ user: 8, channel: 'app', key: `acc-${k}` })).state, (await why(mine.id, 8)).state, (await why(chatId, 9)).state, await closed(8)], ['answer', 'answer', 'ready', 'ready', true]);
+  // kv недоступен: владелец работает, остальным сбой, а не «закрыто». Поиск и модель не запускаются
+  await access({ mode: 'public' }); fresh(); state.kvGet = (key) => { if (key === 'access') throw new Error('kv'); }; assert.equal(await closed(7), false); calls = []; await assert.rejects(by(8), /kv/); await assert.rejects(service.result({ user: 8 }), /kv/); await write('Как?', { from: { id: 8 } }); assert.deepEqual(names(), ['sendMessage']); assert.match(last().text, /^Не получилось обработать/);
+  world(); kv.delete('access'); }
+console.log('Режимы доступа: проверено');
 // Примеры для Mini App: у каждого те же поля, типы, состояние и причина, что у настоящего ответа сервиса
 { const { examples } = JSON.parse(fs.readFileSync(path.join(HERE, 'examples.json'), 'utf8')); let k = 0; const key = () => `example-${++k}`;
   const shape = (x) => (Array.isArray(x) ? (x.length ? [shape(x[0])] : []) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((f) => [f, ['state', 'reason', 'method', 'lang'].includes(f) ? x[f] : shape(x[f])])) : typeof x);

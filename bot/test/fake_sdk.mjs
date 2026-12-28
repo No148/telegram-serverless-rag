@@ -18,6 +18,7 @@ globalThis.fakeSdk = {
   kv: {
     async get(k, o) { await state.kvGet?.(k, o); const old = state.stale?.(k, o); if (old) return copy(old); return !state.hide?.(k, o) && kv.has(k) ? copy(kv.get(k)) : null; },
     async getMany(keys, o) { state.reads?.push(Boolean(o?.consistent)); return Promise.all(keys.map((k) => globalThis.fakeSdk.kv.get(k, o))); },
+    async compareAndSwap(k, expected, v) { const old = kv.has(k) ? copy(kv.get(k)) : null; if (JSON.stringify(old) !== JSON.stringify(expected)) return { ok: false, value: old }; if (k !== 'access') throw new Error(`${k}: нужен срок хранения`); kv.set(k, copy(v)); return { ok: true, value: v }; },
     async set(k, v, o) { if (!o?.ttl) throw new Error(`${k}: нужен срок хранения`); if (!/^[\w.:/-]{1,128}$/.test(k)) throw new Error('неверный ключ'); await state.kvSet?.(k); kv.set(k, copy(v)); ttls.set(k, o.ttl); return true; },
     async add(k, v, o) { if (!o?.ttl) throw new Error(`${k}: нужен срок хранения`); await state.kvAdd?.(k); if (kv.has(k)) return false; kv.set(k, copy(v)); ttls.set(k, o.ttl); return true; },
     async incr(k, delta = 1, o = {}) {

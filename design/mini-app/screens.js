@@ -51,7 +51,7 @@ function home(name) {
   return `<div class="intro"><h1>${t('Ответы по Bot API','Bot API answers')}</h1>
     <p>${t('Короткие ответы со ссылками на официальную документацию','Short answers with links to the official documentation')}</p></div>
     ${field(t('Задайте вопрос по Bot API','Ask a question about the Bot API'),name==='invalid'?(examples[0]+' ').repeat(32).slice(0,1018):['filled','keyboard'].includes(name)?examples[0]:'',name==='closed')}
-    ${name==='closed'?notice(t('Доступ пока закрыт. Задавать вопросы может только владелец.','Access is restricted. Only the owner can ask questions for now.'),'alert'):''}
+    ${name==='closed'?notice(t('Доступ сейчас ограничен, новые вопросы не принимаются. Попробуйте позже.','Access is limited right now, and new questions aren’t being accepted. Please try again later.'),'alert'):''}
     ${name==='closed'?'':`<aside>${icon('info')}<span>${t('Для поиска и ответа вопрос передаётся во внешний сервис Cloudflare Workers AI. Не отправляйте токены и личные данные. Проверяйте ответ по источникам.', 'Your question is sent to Cloudflare Workers AI for search and answer generation. Don’t send tokens or personal data. Check the answer against the sources.')}</span></aside>`}
     ${name==='keyboard'?keyboard():''}
     ${name==='closed'?'':`<h2>${t('Примеры вопросов','Example questions')}</h2>

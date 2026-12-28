@@ -56,14 +56,14 @@ export async function open(id, user, latest = false) {
   const w = await decide(id, q, failed('interrupted'), time).catch(() => null); return { q, ans: w?.ans };
 }
 async function look(id, user, latest) { const r = await open(id, user, latest); return r ? view(id, r.q, r.ans) : UNKNOWN; }
-/** Получить результат. unknown: чужой, истёкший, несуществующий или ещё не видимый вопрос, различить их снаружи нельзя. */
+/** Получить результат. unknown: чужой, истёкший, несуществующий или ещё не видимый вопрос, различить их снаружи нельзя.
+ *  Режим доступа здесь не важен: автор дочитывает принятый вопрос. Без верного ID отвечаем, открыт ли доступ. */
 export async function result({ user, id }) {
-  if (!allowed(user)) return CLOSED;
-  return typeof id === 'string' && ID.test(id) ? look(id, user) : UNKNOWN;
+  if (typeof id === 'string' && ID.test(id)) return look(id, user);
+  return (await allowed(user)) ? UNKNOWN : CLOSED;
 }
 /** То же по ключу отправки: клиент мог не дождаться ответа с ID. Вопроса не создаёт. */
 export async function find({ user, channel, key }) {
-  if (!allowed(user)) return CLOSED;
   return validKey({ channel, key }) ? look(await idOf({ user, channel, key }), user) : UNKNOWN;
 }
 
@@ -91,10 +91,10 @@ async function search(version, text, log) {
  *  about: подробности для канала, клиенту их не отдаём. started: задача ответа точно поставлена, promised: поставлены и обе проверки, log: время этапов.
  *  settle: чат вызывает её после отправки разделов, чтобы запись о сбое постановки не задержала сообщение. */
 export async function ask({ user, channel, key, text, ui, chatId }, about = {}) {
-  if (!allowed(user)) return CLOSED;
+  const at = await now(); if (!(await allowed(user))) return CLOSED;
   const asked = typeof text === 'string' ? text.trim() : '';
   const reason = !asked ? 'empty' : [...asked].length > LIMIT ? 'long' : !validKey({ channel, key }) ? 'key' : null; if (reason) return { state: 'invalid', reason };
-  const at = await now(); const spare = () => Math.min(500, Math.max(100, at + SETTLE_BY_MS - Date.now())); const log = about.log = { at, channel }; const id = await idOf({ user, channel, key });
+  const spare = () => Math.min(500, Math.max(100, at + SETTLE_BY_MS - Date.now())); const log = about.log = { at, channel }; const id = await idOf({ user, channel, key });
   const version = await activeVersion(); if (!version) throw new Error('корпус не загружен');
   const q = { user, channel, ...(channel === 'chat' && { chatId }), question: asked, lang: replyLanguage(asked, ui), ver: version.ver, at, expires: at + DAY_MS };
   about.q = q; const fail = async (reason) => (await withDeadline(decide(id, q, failed(reason), Date.now() + spare(), 50), spare())).value?.ans;

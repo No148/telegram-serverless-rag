@@ -282,7 +282,7 @@ function hitView(w, { s, place, change }) {
     s.rrf && more(w, `score ${s.section}`, x.score, el('p', null, el('code', null, formula(s, r.k, state.lang))), el('p', null, `${['dense', 'bm25'].map((m) => x.place(m, s[m]?.place, r.depth)).join(', ').replace(/^./, (c) => c.toUpperCase())}. ${x.scoreInfo}`)));
 }
 function drawWhy() {
-  const x = t(); const w = state.why; const { r, tab } = w; const heading = el('h1', null, x.why); const problem = r && { closed: x.closed, invalid: x.whyInvalid, expired: x.whyExpired, unknown: x.whyUnknown }[r.state];
+  const x = t(); const w = state.why; const { r, tab } = w; const heading = el('h1', null, x.why); const problem = r && { invalid: x.whyInvalid, expired: x.whyExpired, unknown: x.whyUnknown }[r.state];
   const failed = w.error && [notice(x.whyFailed, 'alert'), button(x.retry, () => loadWhy(w), 'retry')];
   if (r?.state !== 'ready') return void $('explain').replaceChildren(...[heading, problem ? notice(problem, 'alert') : failed || notice(x.whyLoading, 'spinner')].flat());
   const { answer, lists, times } = r; const verdict = answer.state === 'answer' && answer.cited.length ? x.usedIn([...answer.cited].sort((a, b) => a - b)) : x.verdict[answer.reason === 'limit' ? 'limit' : answer.state];

@@ -87,7 +87,7 @@ await part('app', 'второй канал', async () => {
   check('app: на четыре отправки одна задача ответа, в чат ничего не ушло', started.filter(Boolean).length === 1 && s.answer?.neurons > 0 && !s.msg && !s.delivery && !s.answer.way, { started, neurons: s.answer?.neurons, error: s.answer?.error, total: s.answer?.total });
   const stranger = await run('result', { id, stranger: true }); const foreign = newId(); const old = newId(); await run('seed', { id: foreign, channel: 'app', stranger: true }); await run('seed', { id: old, channel: 'app', expired: true });
   const f = await run('result', { id: foreign }); const o = await run('result', { id: old }); const m = await run('result', { id: hex() });
-  check('app: нет доступа closed; чужой, истёкший и несуществующий неразличимы', stranger.state === 'closed' && [f, o, m].every((x) => JSON.stringify(x) === '{"state":"unknown"}'), { stranger: stranger.state, foreign: f, expired: o, missing: m });
+  check('app: посторонний, чужой, истёкший и несуществующий неразличимы', [stranger, f, o, m].every((x) => JSON.stringify(x) === '{"state":"unknown"}'), { stranger: stranger.state, foreign: f, expired: o, missing: m });
 });
 
 await part('why', 'разбор поиска', async () => {
@@ -98,7 +98,7 @@ await part('why', 'разбор поиска', async () => {
   check('разбор: список совпал с источниками ответа, тексты и время на месте', r.filled && JSON.stringify(r.sent) === JSON.stringify(asked.sources.map((s) => s.url)) && r.times.total > 0 && r.times.model > 0, { answer: r.answer, times: r.times });
   const foreign = newId(); const old = newId(); await run('seed', { id: foreign, channel: 'app', stranger: true }); await run('seed', { id: old, channel: 'app', expired: true });
   const [s, f, o, m, bad] = [await run('why', { id, stranger: true }), await run('why', { id: foreign }), await run('why', { id: old }), await run('why', { id: hex() }), await run('why', { id: '17' })].map((x) => x.r.state);
-  check('разбор: нет доступа, чужой, истёкший, несуществующий, неверный', s === 'closed' && f === 'unknown' && o === 'expired' && m === 'unknown' && bad === 'invalid', { stranger: s, foreign: f, expired: o, missing: m, bad });
+  check('разбор: посторонний, чужой, истёкший, несуществующий, неверный', s === 'unknown' && f === 'unknown' && o === 'expired' && m === 'unknown' && bad === 'invalid', { stranger: s, foreign: f, expired: o, missing: m, bad });
 });
 
 await part('chat', 'обычный путь чата', async () => {

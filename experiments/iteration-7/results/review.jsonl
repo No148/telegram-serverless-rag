@@ -1,0 +1,4 @@
+{"key":"0ab5ba88856e","was":false,"unsupported":true,"note":"Назван тип обновления \"left chat member\". В контексте есть только поле сообщения left_chat_member"}
+{"key":"22c82e6c4466","was":false,"unsupported":false,"note":"Все имена есть в контексте. Права администратора и new_chat_member не названы, поэтому неполно"}
+{"key":"78d9c382a11c","was":false,"unsupported":true,"note":"Назван механизм chat_leave_request. В контексте его нет"}
+{"key":"c48793a398c6","was":false,"unsupported":true,"note":"Назван тип обновления \"left chat member\", который якобы включают через allowed_updates. В контексте есть только поле сообщения left_chat_member"}

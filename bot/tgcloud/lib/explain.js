@@ -1,7 +1,6 @@
 // Разбор поиска для автора вопроса: три выдачи, фрагменты, расчёт RRF и время этапов. Модели не вызывает.
 // Список, по которому бот отвечал, берём из записи. Для прежнего dense восстанавливаем BM25 по версии корпуса.
 import { kv } from 'sdk';
-import { allowed } from './access.js';
 import { now } from './clock.js';
 import { SECTIONS, sectionUrl } from './context.js';
 import { ID, open, view } from './question.js';
@@ -13,16 +12,15 @@ const is = (state) => ({ state });
 /** [[раздел, балл, фрагмент], …] в { раздел: { place, score, chunk } }. */
 const places = (list) => new Map(list.map(([section, score, chunk], i) => [section, { place: i + 1, score, chunk }]));
 
-/** Состояния: ready, closed (нет доступа), invalid (не ID), expired (свой вопрос, срок вышел), unknown (чужой или не существует, различить нельзя).
+/** Режим доступа не важен, разбор видит только автор. Состояния: ready, invalid (не ID), expired (свой вопрос, срок вышел), unknown (чужой или не существует, различить нельзя).
  *  lists: номера в sections для каждого способа, по пять. null: нет вектора вопроса, поэтому способ посчитать нельзя.
  *  У раздела n это номер источника в ответе, null: модели его не отбирали. text: у отобранных ровно то, что идёт модели, у остальных лучший фрагмент.
  *  dense, bm25 и rrf: место и балл в первых двадцати, у rrf в объединённом списке. */
 export async function explain({ user, id }) {
-  if (!allowed(user)) return is('closed');
   if (typeof id !== 'string' || !ID.test(id)) return is('invalid');
   // Вопрос записывается дважды: при приёме и после поиска. Обычное чтение могло не увидеть ни одной записи или только первую, без разделов
   let found = await open(id, user); if (!found?.q.sources) found = await open(id, user, true);
-  if (!found) return is((await owner(id)) === user ? 'expired' : 'unknown');
+  if (!found) return is(user && (await owner(id)) === user ? 'expired' : 'unknown');
   const { q, ans } = found; if (!q.sources?.length) return is('unknown'); // ничего не найдено или поиск не закончен: кнопки у таких вопросов нет
   // Вопросы до появления разбора хранят только пять разделов. Убрать условие, когда новая версия проработает сутки
   const version = await versionOf(q.ver); if (!version || (q.method === 'dense' && q.list.length <= SECTIONS)) return is('expired');
