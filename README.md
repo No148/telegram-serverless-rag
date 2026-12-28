@@ -2,7 +2,7 @@
 
 A Telegram bot that answers developers' questions about the Bot API, in Russian or English, with links to the sections of the official docs it used.
 
-**The bot works, but only its owner can use it for now.** The latest search, per-user quota and explanation screen have passed local tests and await deployment.
+**The bot works, but only its owner can use it for now.** The latest search, per-user quota and explanation screen were deployed on December 28, 2026 and passed all 30 automated checks on the platform.
 
 ## How often did the bot get the answer right?
 

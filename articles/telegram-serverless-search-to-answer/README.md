@@ -105,7 +105,7 @@ The docs say 4,096 characters per value. In [my test](../../experiments/iteratio
 
 The questions were model-written from documentation. Codex graded the replies, and a human decided the disputed cases. The looser reading came from Claude. We ran no user sessions. We don’t know how often developers completed their tasks.
 
-You can [check the rankings and counts offline](../../experiments/iteration-6/README.md). I’ve paraphrased several cases here. The full question set and raw replies remain private. The bot is owner-only. The changes await deployment.
+You can [check the rankings and counts offline](../../experiments/iteration-6/README.md). I’ve paraphrased several cases here. The full question set and raw replies remain private. The bot is owner-only. The changes were deployed after the test, on December 28, 2026.
 
 ## What I’d log next time
 
