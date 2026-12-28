@@ -1,6 +1,6 @@
 # Did Search Fail, or Did My Telegram Bot Get the Answer Wrong?
 
-I ran my Telegram bot’s answer code twice on a question about approving a chat join request. It cited the right page both times.
+I ran my Telegram bot’s answer code twice on a question about approving a chat join request. It cited the right section both times.
 
 On the first try it told me to call `approveChatJoinRequest`. On the second it told me to call `approveChat_join_request`. That second spelling looks like a splice of the real method name and the update field `chat_join_request`. Try calling it and you’ve got a bug to track down.
 
@@ -101,10 +101,20 @@ On an Honor phone running Android 17 and Telegram 13.4.6, the second account rea
 
 The docs say 4,096 characters per value. In [my test](../../experiments/iteration-0/results/step9-storage.jsonl), 4,096 ASCII characters worked, as did 2,048 Cyrillic letters. One more of either failed. I size writes in UTF-8 bytes.
 
-## What I’d log next time
-
-Keep the rank, exact excerpt, raw model output and displayed reply together for each test case. The last two reveal bugs that a citation alone can’t explain.
+## What this test can’t tell us
 
 The questions were model-written from documentation. Codex graded the replies, and a human decided the disputed cases. The looser reading came from Claude. We ran no user sessions. We don’t know how often developers completed their tasks.
 
 You can [check the rankings and counts offline](../../experiments/iteration-6/README.md). I’ve paraphrased several cases here. The full question set and raw replies remain private. The bot is owner-only. The changes await deployment.
+
+## What I’d log next time
+
+I started this series wondering whether I could run hybrid search on Telegram Serverless. I wanted a question like “How do I send a few photos as one album?” to lead to the same section as `sendMediaGroup`.
+
+By the end, I was trying to figure out how my bot could cite the right section twice and turn `approveChatJoinRequest` into `approveChat_join_request` on the second try.
+
+If I were building another RAG system tomorrow, I’d set up logging before trying a second search algorithm. For each test case, I’d keep the source rankings and exact excerpts alongside the model’s raw output and the displayed reply. Without those last two, I’d have blamed the model alone for that stray “yes” my parser let through.
+
+When the bot gets an answer wrong, I want to see which step broke it.
+
+*I built this project with AI agents, including the code, the questions, the benchmark and this article. I discussed and approved the decisions, and the numbers were rechecked against the raw results.*
