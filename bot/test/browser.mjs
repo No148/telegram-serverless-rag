@@ -2,9 +2,13 @@
 // Нужен Edge или Chrome, путь к другому браузеру задаёт BROWSER. Один раздел: node test/browser.mjs flow. Снимки остаются во временной папке.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)); const site = path.join(HERE, '../app'); const part = process.argv[2]; const root = path.join(os.tmpdir(), 'mini-app-test');
-const PARTS = ['flow', 'restore', 'errors', 'history', 'card', 'explain', 'look-ru', 'look-en']; if (part && !PARTS.includes(part)) throw new Error(`разделы: ${PARTS.join(', ')}`); // дальше имя раздела входит в путь удаляемой папки
-if (!part) { // независимые разделы одновременно, у каждого свой браузер и сервер
-  const codes = await Promise.all(PARTS.map((p) => new Promise((ok) => spawn(process.execPath, [fileURLToPath(import.meta.url), p], { stdio: 'inherit' }).on('close', ok)))); console.log('Снимки:', root); process.exit(codes.some(Boolean) ? 1 : 0);
+const PARTS = ['look-ru', 'look-en', 'errors', 'history', 'card', 'restore', 'explain', 'flow']; if (part && !PARTS.includes(part)) throw new Error(`разделы: ${PARTS.join(', ')}`); // дальше имя раздела входит в путь удаляемой папки
+if (!part) { // разделы независимы, у каждого свой браузер и сервер. Долгие первыми. Больше четырёх браузеров сразу мешают друг другу, и проверки не укладываются в сроки
+  const queue = [...PARTS]; const bad = []; const from = Date.now(); const passed = (at) => `${((Date.now() - at) / 1000).toFixed(0)} с`;
+  const one = (p) => new Promise((ok) => { const at = Date.now(); let text = ''; const child = spawn(process.execPath, [fileURLToPath(import.meta.url), p]); for (const x of [child.stdout, child.stderr]) x.setEncoding('utf8').on('data', (d) => { text += d; });
+    child.on('close', (code) => { if (code !== 0) bad.push(p); console.log(`${text.trim() || `${p}: нет вывода`} (${code === 0 ? '' : `код ${code}, `}${passed(at)})`); ok(); }); });
+  await Promise.all(Array.from({ length: Number(process.env.JOBS) || 4 }, async () => { while (queue.length) await one(queue.shift()); }));
+  console.log(`${bad.length ? `Не прошли: ${bad.join(', ')}` : `Все разделы прошли: ${PARTS.length}`}, ${passed(from)}. Снимки: ${root}`); process.exit(bad.length ? 1 : 0);
 }
 const browser = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => f && fs.existsSync(f)); if (!browser) throw new Error('браузер не найден, укажите путь в BROWSER');
 const out = path.join(root, part); fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
@@ -32,11 +36,27 @@ const srv = http.createServer(async (q, r) => { let b = ''; for await (const c o
     if (m === 'setItem') { if (Buffer.byteLength(a[1]) > 4096) return json({ err: 'DATA_TOO_LONG' }); c[a[0]] = a[1]; return json({ value: true }); } if (m === 'getItem') return json({ value: c[a[0]] ?? '' }); if (m === 'getItems') return json({ value: Object.fromEntries(a[0].map((k) => [k, c[k] ?? ''])) }); if (m === 'getKeys') return json({ value: Object.keys(c) }); a[0].forEach((k) => delete c[k]); return json({ value: true }); }
   const f = path.join(site, u.pathname === '/' ? 'index.html' : u.pathname); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)]); r.end(fs.readFileSync(f, 'utf8').replace('https://telegram.org/js/telegram-web-app.js', '/mock.js')); }).listen(0);
 const base = `http://localhost:${srv.address().port}/`;
-const edge = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${out}/edge`, '--no-first-run', '--hide-scrollbars', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-const wsUrl = await new Promise((ok) => { let s = ''; edge.stderr.on('data', (d) => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); });
-const ws = new WebSocket((await (await fetch(`http://${new URL(wsUrl).host}/json`)).json()).find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
-let id = 0; const wait = new Map(); const errors = []; ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) wait.get(m.id)(m.result ?? m.error); if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); if (m.method === 'Log.entryAdded') errors.push(m.params.entry.text); };
-const cdp = (method, params = {}) => new Promise((r) => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); }); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Ждёт не дольше срока: зависший браузер это ошибка, а не вечное ожидание. */
+const within = (promise, ms, what) => { let timer; return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what}: нет ответа за ${ms / 1000} с`)), ms); })]).finally(() => clearTimeout(timer)); };
+let edge; let profile; process.on('exit', () => edge?.kill()); // что бы ни случилось, браузер после себя не оставляем
+/** Закрывает браузер и удаляет профиль. Профиль у каждого запуска свой: прежний браузер мог ещё держать файлы. */
+async function shut(ask) {
+  if (!edge) return; const gone = edge.exitCode !== null || edge.signalCode !== null ? null : new Promise((r) => edge.once('exit', r)); ask?.(); if (gone) await within(gone, ask ? 5000 : 1, '').catch(() => { edge.kill(); return within(gone, 5000, '').catch(() => {}); });
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* останется во временной папке */ }
+}
+async function launch() {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mini-app-browser-'));
+  edge = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const url = await within(new Promise((ok, no) => { let s = ''; edge.stderr.on('data', (d) => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); edge.once('error', no); edge.once('exit', (code) => no(new Error(`браузер завершился при запуске, код ${code}`))); }), 20000, 'запуск браузера');
+  let page; for (const end = Date.now() + 10000; !page; await sleep(100)) { if (Date.now() > end) throw new Error('в браузере нет страницы'); page = (await (await fetch(`http://${new URL(url).host}/json`, { signal: AbortSignal.timeout(5000) })).json()).find((t) => t.type === 'page'); }
+  const socket = new WebSocket(page.webSocketDebuggerUrl); await within(new Promise((ok, no) => { socket.onopen = ok; socket.onerror = () => no(new Error('браузер не принял соединение')); }), 10000, 'соединение с браузером'); return socket;
+}
+// Запуск браузера повторяем один раз и пишем об этом. Сами проверки не повторяем
+const ws = await launch().catch(async (e) => { console.log(part, 'браузер запускаем ещё раз:', e.message); await shut(); return launch(); }).catch(async (e) => { console.log(part, 'ОШИБКА', e.message); await shut(); process.exit(1); });
+let id = 0; const wait = new Map(); const errors = []; let lost = null; ws.onclose = () => { lost = new Error('браузер закрылся'); for (const { no } of wait.values()) no(lost); wait.clear(); };
+ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { wait.get(m.id)?.ok(m.result ?? m.error); wait.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); if (m.method === 'Log.entryAdded') errors.push(m.params.entry.text); };
+const cdp = (method, params = {}) => (lost ? Promise.reject(lost) : within(new Promise((ok, no) => { wait.set(++id, { ok, no }); ws.send(JSON.stringify({ id, method, params })); }), 20000, method));
 const ev = async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`${e}: ${r.exceptionDetails.exception?.description}`); return r.result.value; };
 const until = async (e, what = e, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ev(e)) return; throw new Error(`не дождались: ${what}\n${await ev('document.body.innerText')}`); };
 const size = (w, h = 844) => cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
@@ -170,4 +190,4 @@ try {
     assert.equal(await ev('window.hacked'), undefined); assert.equal(await ev("document.querySelectorAll('.reply a:not(.cite), .reply img').length"), 0); console.log('мин. контраст', min.toFixed(2), 'нарушений', bad.length, bad.slice(0, 12).map((x) => x.join(' | ')).join('\n')); assert.equal(bad.length, 0);
   }
   assert.deepEqual(errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED/.test(e)), []); console.log(part, 'проверено');
-} catch (e) { console.log(part, 'ОШИБКА', e.stack.match(/app.mjs:\d+:\d+/g)?.at(-1), globalThis.where ?? '', e.message, errors, await ev("[...document.querySelectorAll('main')].map((m) => m.id + m.hidden).join()"), JSON.stringify(calls.slice(-3)), JSON.stringify(Object.keys(cloud))); await shot('error').catch(() => {}); process.exitCode = 1; } finally { cdp('Browser.close'); srv.close(); srv.closeAllConnections(); setTimeout(() => process.exit(), 300); }
+} catch (e) { console.log(part, 'ОШИБКА', e.stack.match(/app.mjs:\d+:\d+/g)?.at(-1), globalThis.where ?? '', e.message, errors, await ev("[...document.querySelectorAll('main')].map((m) => m.id + m.hidden).join()").catch((x) => x.message), JSON.stringify(calls.slice(-3)), JSON.stringify(Object.keys(cloud))); await shot('error').catch(() => {}); process.exitCode = 1; } finally { await shut(() => cdp('Browser.close').catch(() => {})); process.exit(); }
