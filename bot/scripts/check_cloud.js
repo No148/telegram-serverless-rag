@@ -28,17 +28,6 @@ const real = Date.now.bind(Date); const shift = (iso) => { const off = Date.pars
 const testDay = (day) => { if (!/^2001-/.test(day)) throw new Error('только тестовые сутки 2001 года'); return day; };
 const counter = async (key) => (await kv.get(key, FRESH)) ?? 0;
 const accessKey = (tag) => { if (!/^[0-9a-f]{12}$/.test(tag)) throw new Error('неверная метка проверки'); return `check:access:${tag}`; };
-/** Выполняет go с отдельной записью режима. Рабочую запись access не меняем: иначе проверка открыла бы бота всем или закрыла его гостям.
- *  Подмена не удалась или код пишет режим под другим именем: ошибка до записи. */
-async function apart(tag, go) {
-  const name = accessKey(tag); const { get, compareAndSwap } = kv;
-  const mine = {
-    get: (key, ...rest) => get.call(kv, key === 'access' ? name : key, ...rest),
-    compareAndSwap: (key, was, next) => { if (key !== 'access') throw new Error('режим доступа хранится под другим именем'); return compareAndSwap.call(kv, name, was, next, TTL); },
-  };
-  Object.assign(kv, mine); if (kv.get !== mine.get || kv.compareAndSwap !== mine.compareAndSwap) throw new Error('kv не подменяется, режим доступа не проверен');
-  try { return await go(name); } finally { Object.assign(kv, { get, compareAndSwap }); }
-}
 
 async function makeQuestion({ channel, user = owner }) {
   const version = await activeVersion(); const list = await lexical(version, QUESTION);
@@ -77,17 +66,24 @@ const steps = {
     const start = await now(); const r = await explain({ user: stranger ? owner + 1 : owner, id }); const ms = (await now()) - start; if (r.state !== 'ready') return { r, ms };
     return { ms, r: { state: r.state, method: r.method, answer: r.answer, lists: r.lists, times: r.times, sent: r.sections.filter((s) => s.n).map((s) => s.url), filled: r.sections.every((s) => s.title && s.text) } };
   },
+  // Следующие шаги check.mjs запускает с копией lib/access.js, в которой другое имя записи. Рабочую запись access не меняем: иначе проверка открыла бы бота всем или закрыла его гостям.
+  /** Подтверждает до первой записи режима, что подставлена именно копия. Гостей семь, чтобы не спутать с рабочей записью. */
+  async probe({ tag }) {
+    const name = accessKey(tag); await kv.set(name, { mode: 'list', guests: [1, 2, 3, 4, 5, 6, 7] }, TTL); const { mode, guests } = await accessTask(); await kv.delete(name);
+    if (mode !== 'list' || guests !== 7) throw new Error('запись режима не подменилась, доступ не проверен'); return {};
+  },
   /** Показать или изменить тестовый режим. guest: add или remove, гость это посторонний из enter. broken: испорченная запись, в которой указан public. */
-  access: ({ tag, mode, guest, broken }) => apart(tag, async (name) => {
-    if (broken) { await kv.set(name, { mode: 'public' }, TTL); return accessTask(); }
-    return accessTask(mode || guest ? { ...(mode && { mode }), ...(guest && { [guest]: owner + 1 }) } : undefined);
-  }),
+  async access({ tag, mode, guest, broken }) {
+    const name = accessKey(tag); if (broken) await kv.set(name, { mode: 'public' }, TTL);
+    const shown = await accessTask(mode || guest ? { ...(mode && { mode }), ...(guest && { [guest]: owner + 1 }) } : undefined);
+    const saved = await kv.get(name, FRESH); if (saved) await kv.set(name, saved, TTL); return shown; // настоящая запись бессрочная, тестовой возвращаем срок
+  },
   /** Кого пускает тестовый режим. Текст пустой, поэтому впущенный получает invalid: ни поиска, ни модели, ни расхода квоты. */
-  enter: ({ tag }) => apart(tag, async () => {
+  async enter() {
     const [own, stranger, other] = await Promise.all([0, 1, 2].map(async (n) => (await ask({ user: owner + n, channel: 'app', key: 'check', text: '' })).state !== 'closed')); return { own, stranger, other };
-  }),
+  },
   /** Принятый вопрос постороннего при закрытом доступе. */
-  reread: ({ tag, id }) => apart(tag, async () => { const user = owner + 1; return { result: (await result({ user, id })).state, why: (await explain({ user, id })).state }; }),
+  async reread({ id }) { const user = owner + 1; return { result: (await result({ user, id })).state, why: (await explain({ user, id })).state }; },
 
   async rate({ id, good, stranger, day }) { if (day) shift(`${testDay(day)}T12:00:00Z`); const r = await rate({ user: stranger ? owner + 1 : owner, id, good }); return { state: r.state, good: r.good }; },
   /** Нажатие в чате: обработчик напрямую, правка сообщения настоящая. Номера нажатия у Telegram нет, поэтому на answerCallbackQuery придёт ошибка, обработчик её пропускает. */

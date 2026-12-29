@@ -21,8 +21,8 @@ for (const e of fs.readdirSync('tgcloud', { withFileTypes: true, recursive: true
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const READS = ['state', 'result', 'find', 'counter', 'idOf', 'why', 'enter', 'reread', 'stats']; // только их можно повторить после обрыва связи: ничего не записывают и не отправляют
 let retried = 0;
-const run = async (step, args = {}) => {
-  for (let left = READS.includes(step) ? 3 : 1; ; left--) try { return (await runFunction(token, 'tasks/check', sources, { step, ...args })).result; } catch (e) {
+const run = async (step, args = {}, code = sources) => {
+  for (let left = READS.includes(step) ? 3 : 1; ; left--) try { return (await runFunction(token, 'tasks/check', code, { step, ...args })).result; } catch (e) {
     if (left === 1 || (e.status && e.status < 500)) throw new Error(`${step}: ${e.status ?? ''} ${String(e.description || e.message).slice(0, 200)}`);
     retried++; console.log(`повтор ${step}: ${e.status ?? 'обрыв связи'}`); await wait(2000);
   }
@@ -129,14 +129,17 @@ await part('watch', 'сторож через 45 с', async () => {
 });
 // Эти два раздела занимают время, пока ждём вторую проверку сторожа
 await part('access', 'режимы доступа', async () => {
-  const set = (change) => run('access', { tag, ...change }); const seen = {}; const step = async (name, change) => { const r = await set(change); seen[name] = { ...r, ...(await run('enter', { tag })) }; };
+  // Та же lib/access.js, но с другим именем записи. Выложенный код не меняется
+  const line = "const KEY = 'access';"; const from = sources['lib/access']; if (from.split(line).length !== 2) throw new Error('в lib/access.js не найдено имя записи');
+  const copy = { ...sources, 'lib/access': from.replace(line, `const KEY = 'check:access:${tag}';`) }; await run('probe', { tag }, copy);
+  const seen = {}; const step = async (name, change) => { const r = await run('access', { tag, ...change }, copy); seen[name] = { ...r, ...(await run('enter', {}, copy)) }; };
   const is = (name, mode, guests, stranger, other) => JSON.stringify(seen[name]) === JSON.stringify({ mode, guests, own: true, stranger, other });
   const accepted = newId(); await run('seed', { id: accepted, channel: 'app', stranger: true, text: TEXT });
   await step('empty', {}); await step('list', { mode: 'list', guest: 'add' }); await step('removed', { guest: 'remove' }); await step('public', { mode: 'public' }); await step('closed', { mode: 'owner' });
   check('доступ: без записи отвечаем только владельцу', is('empty', 'owner', 0, false, false), seen.empty);
   check('доступ: по списку входит только гость, убранный гость не входит сразу', is('list', 'list', 1, true, false) && is('removed', 'list', 0, false, false), { list: seen.list, removed: seen.removed });
   check('доступ: public пускает всех, owner сразу закрывает', is('public', 'public', 0, true, true) && is('closed', 'owner', 0, false, false), { public: seen.public, closed: seen.closed });
-  const r = await run('reread', { tag, id: accepted }); check('доступ: после закрытия автор дочитывает ответ и открывает разбор', r.result === 'answer' && r.why === 'ready', r);
+  const r = await run('reread', { id: accepted }, copy); check('доступ: после закрытия автор дочитывает ответ и открывает разбор', r.result === 'answer' && r.why === 'ready', r);
   await step('broken', { broken: true }); check('доступ: испорченная запись не открывает бота', is('broken', 'owner', 0, false, false), seen.broken);
 });
 await part('rate', 'оценка ответа', async () => {
