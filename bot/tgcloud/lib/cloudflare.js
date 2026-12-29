@@ -8,6 +8,13 @@ import { DIM } from './search.js';
 const EMBEDDER = '@cf/baai/bge-m3'; // выбрана на итерации 2
 const MODEL = 'gemma';              // выбрана на итерации 4
 
+/** Дополняет ошибку статусом и числовыми кодами Cloudflare: в журнал попадают только они, см. brief в store.js. */
+function explained(status, body, parse) {
+  try { return parse(); } catch (e) {
+    let list; try { list = JSON.parse(body)?.errors; } catch { /* не JSON */ }
+    throw Object.assign(e, { status, codes: (Array.isArray(list) ? list : []).map((x) => x?.code).filter(Number.isInteger).slice(0, 3) });
+  }
+}
 /** Вектор единичной длины. Близость тогда равна скалярному произведению. */
 export function parseVector(status, body) {
   let j; try { j = JSON.parse(body); } catch { throw new Error(`HTTP ${status}, не JSON`); }
@@ -22,10 +29,10 @@ export async function embedQuestion(question) {
   const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${EMBEDDER}`, {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: [question] }),
   });
-  return parseVector(r.status, await r.text());
+  const body = await r.text(); return explained(r.status, body, () => parseVector(r.status, body));
 }
 /** sources: результат buildContext. lang: язык ответа. Если дневной лимит исчерпан, бросает ошибку с limited. */
 export async function generate(question, sources, lang) {
   const messages = messagesFor(question, sources, lang); const { url, options } = llmRequest(MODEL, messages, { account, token });
-  return spend(ceiling(MODEL, messages), async () => { const r = await fetch(url, options); return parseCompletion(MODEL, r.status, await r.text()); });
+  return spend(ceiling(MODEL, messages), async () => { const r = await fetch(url, options); const body = await r.text(); return explained(r.status, body, () => parseCompletion(MODEL, r.status, body)); });
 }

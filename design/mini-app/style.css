@@ -113,6 +113,13 @@ article+article, .notice+article { margin-top:16px }
 .error { font-size:15px; margin:8px 4px }
 .field:has(+.error:not([hidden])) { border-color:var(--danger) }
 .result button { margin:0 0 16px }
+.result .rate { display:flex; flex-wrap:wrap; column-gap:24px; margin:8px 0 -8px; border-top:1px solid var(--line) }
+.rate button { margin:0; color:var(--muted) }
+.rate [aria-pressed=true] { color:var(--blue) }
+.rate [aria-pressed=true] path { fill:color-mix(in srgb,currentColor 25%,transparent) }
+.about-bot { margin:24px 4px 0; font-size:14px; line-height:20px; color:var(--muted) }
+.about-bot div { display:flex; flex-wrap:wrap; column-gap:24px }
+.about-bot a { display:flex; align-items:center; min-height:44px }
 .options { display:flex; gap:12px; flex-wrap:wrap; justify-content:flex-end }
 .spinner svg { animation:spin 1s linear infinite }
 @keyframes spin { to {transform:rotate(360deg)} }

@@ -83,7 +83,7 @@ for (const [embed, skip] of [[down, 0], [hang, 100]]) { world({ embed }); state.
 world({ embed: down }); await write('Как это?'); assert.match(last().text, /Ничего не нашлось/); assert.equal(queued.length, 0);
 
 // Постановка: отказы повторяем, после трёх не обещаем ответ
-let fails = 2; const flaky = async () => { if (fails-- > 0) throw new Error('INTERNAL_ERROR_CODE'); };
+let fails = 2; const flaky = async () => { if (fails-- > 0) throw Object.assign(new Error('внутренняя ошибка'), { type: 'INTERNAL' }); };
 world({ enqueue: flaky }); await write('Как?'); assert.deepEqual(names(), ['embed', ...Array(5).fill('enqueue'), 'sendMessage']); assert.match(last().text, /готовлю/);
 fails = 9; world({ enqueue: flaky }); await write('Как?'); assert.equal(names().filter((x) => x === 'enqueue').length, 9); assert.match(last().text, /^Подготовить ответ не удалось/); assert.match((await log()).first.queueError, /INTERNAL/);
 
@@ -157,8 +157,25 @@ for (const bad of ['send', 'msg']) { const noWatch = { enqueue: async (name) => 
 world({ api: (m) => (m === 'sendMessage' ? hang() : null) }); write('Как?'); await until(() => names().includes('sendMessage')); state.api = failing({}, 'никакой'); queued.length = 0; state.skip = 100; await watchNow(); state.skip = 0; assert.equal(sent().at(-1)[0], 'sendMessage'); assert.match(last().text, FAILED);
 console.log('Обрывы и восстановление доставки: проверено');
 
+{ // Обещания в текстах совпадают с кодом: личный лимит, срок хранения, версия и дата документации, одинаковая в чате и Mini App
+  const { TEXT: ui, REPO, PRIVACY } = await import('../app/text.js'); const { say: line } = await import(`${T}lib/render.js`); const { DAY_MS } = await import(`${T}lib/store.js`); assert.equal(DAY_MS, 24 * 3600e3);
+  const stated = { ru: { limit: `До ${QUESTIONS_PER_DAY} новых вопросов в сутки`, kept: 'хранятся на сервере бота сутки', docs: /Bot API (?<api>\d+\.\d+) на (?<day>\d+) (?<month>[а-я]+) (?<year>\d{4}) года/ }, en: { limit: `Up to ${QUESTIONS_PER_DAY} new questions a day`, kept: 'keeps each question and answer for 24 hours', docs: /Bot API (?<api>\d+\.\d+) as of (?<month>[A-Z][a-z]+) (?<day>\d+), (?<year>\d{4})/ } }; const seen = new Set();
+  const MONTHS = { ru: 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря', en: 'January February March April May June July August September October November December' };
+  const dated = (s, lang) => { const m = s.match(stated[lang].docs)?.groups; const month = MONTHS[lang].split(' ').indexOf(m?.month) + 1; assert.ok(month, `нет версии или даты документации: ${s}`); return `${m.api} ${m.year}-${String(month).padStart(2, '0')}-${m.day.padStart(2, '0')}`; };
+  assert.deepEqual([dated('Bot API 10.6 на 5 января 2027 года', 'ru'), dated('Bot API 10.6 as of January 5, 2027', 'en')], Array(2).fill('10.6 2027-01-05'));
+  for (const [lang, x] of Object.entries(stated)) {
+    world(); await write('/start', { from: { id: 7, language_code: lang } }); const { text } = last(); assert.equal(text, line(lang, 'start').html); assert.ok(text.length < 4096);
+    for (const s of [text, ui[lang].rules]) { assert.ok(s.includes(x.limit), s); assert.ok(s.includes(x.kept), s); } for (const s of [REPO, PRIVACY]) assert.ok(text.includes(s));
+    for (const s of [text, ui[lang].docs]) seen.add(dated(s, lang));
+  }
+  assert.equal(seen.size, 1); const root = path.join(EXP, 'iteration-1/local'); const { CORPUS, BUILD } = await import('../../experiments/iteration-2/data.mjs'); const file = path.join(BUILD, 'manifest.json');
+  if (fs.existsSync(file)) { // в этот день страницы скачивали, и они совпали со срезом, из которого собран корпус CORPUS
+    const { snapshot_id } = JSON.parse(fs.readFileSync(file, 'utf8')); const receipts = fs.readdirSync(path.join(root, 'receipts')).map((d) => JSON.parse(fs.readFileSync(path.join(root, 'receipts', d, 'manifest.json'), 'utf8')));
+    const same = receipts.filter((r) => sha(JSON.stringify(['api', 'faq'].map((k) => [k, r[k].url, r[k].content_sha256]))) === snapshot_id).map((r) => `${r.api.version} ${r.api.utc.slice(0, 10)}`); assert.ok(same.includes([...seen][0]), `${[...seen]}: такой сверки нет, есть ${same}, корпус ${CORPUS.slice(0, 8)}`);
+  }
+}
 // Дневной лимит. Счётчик в сотых долях нейрона, обычный ответ в этих проверках стоит 1,18
-const spent = () => kv.get(dayKey(Date.now())) ?? 0; const setSpent = (x) => kv.set(dayKey(Date.now()), x); const LIMIT = DAY_LIMIT * 100; const LIMITED = /^Лимит ответов на сегодня исчерпан, он обновится в 00:00 UTC[^]*\[5\] <a /;
+const spent = () => kv.get(dayKey(Date.now())) ?? 0; const setSpent = (x) => kv.set(dayKey(Date.now()), x); const LIMIT = DAY_LIMIT * 100; const LIMITED = /^Общий лимит ответов бота на сегодня исчерпан, он обновится в 00:00 UTC[^]*\[5\] <a /;
 const ask = async (options) => { world(options); setSpent(0); await write('Как?'); await answerNow(); return spent(); };
 assert.equal(await ask(), 118);
 { let during; await ask({ model: () => { during = spent(); return ok('STATUS: answer\nДа [1].'); } }); assert.ok(during > 1363, 'до ответа держим верхнюю оценку'); }
@@ -174,9 +191,9 @@ let hold; for (const model of [status(400), status(401), status(429), status(500
   open(); await until(() => spent() === 118); assert.match(last().text, FAILED);
 }
 // Лимит исчерпан: поиск работает, модель не вызываем, счётчик не растёт. Граница включительно
-world(); setSpent(LIMIT - hold + 1); await write('Как?'); await answerNow(); assert.equal(models(), 0); assert.ok(names().includes('embed')); assert.match(last().text, LIMITED); assert.equal(spent(), LIMIT - hold + 1); assert.equal((await log()).answer.error, 'дневной лимит исчерпан');
+world(); setSpent(LIMIT - hold + 1); await write('Как?'); await answerNow(); assert.equal(models(), 0); assert.ok(names().includes('embed')); assert.match(last().text, LIMITED); assert.equal(spent(), LIMIT - hold + 1); assert.equal((await log()).answer.error, 'DAILY_LIMIT');
 world(); setSpent(LIMIT - hold); await write('Как?'); await answerNow(); assert.equal(models(), 1); assert.match(last().text, ANSWER); assert.equal(spent(), LIMIT - hold + 118);
-world(); setSpent(LIMIT); await write('How?'); await answerNow(); assert.match(last().text, /^Today&?.*answer limit is used up. It resets at 00:00 UTC/);
+world(); setSpent(LIMIT); await write('How?'); await answerNow(); assert.match(last().text, /^The bot’s shared answer limit for today is used up. It resets at 00:00 UTC/);
 { // Пять вопросов одновременно, места на два: модель вызываем ровно дважды
   let open; const gate = new Promise((r) => { open = r; }); let started = 0; world({ model: async () => { started++; await gate; return ok('STATUS: answer\nДа [1].'); } }); const from = LIMIT - 2 * hold; setSpent(from);
   for (let i = 0; i < 5; i++) await write('Как?'); const all = Promise.all(queued.splice(0).map(([, input]) => task(input))); await until(() => sent().filter(([m]) => m === 'editMessageText').length === 3); assert.ok(sent().filter(([m]) => m === 'editMessageText').every(([, p]) => LIMITED.test(p.text)));
@@ -198,6 +215,18 @@ world(); setSpent(0); state.kvIncr = (k, delta) => { if (delta < 0) throw new Er
 // Поправка зависла: готовый ответ её не ждёт
 world(); setSpent(0); state.kvIncr = (k, delta) => (delta < 0 ? hang() : null); await write('Как?'); await answerNow(); assert.match(last().text, ANSWER);
 console.log('Дневной лимит: проверено');
+
+{ // Чужой текст ошибки в журнал и консоль не попадает: Cloudflare и Telegram могут процитировать в нём вопрос или ответ. Остаются статус и коды
+  const SECRET = 'секрет42'; const echo = (code) => status(code, JSON.stringify({ errors: [{ code: 5006, message: `bad input: ${SECRET}` }, { code: SECRET }] })); const seen = []; const { error } = console; console.error = (...a) => seen.push(a.map((x) => x?.stack ?? String(x)).join(' '));
+  const logged = () => JSON.stringify([...kv].filter(([k]) => k.startsWith(`log:${id}:`))); const tg = (method) => { throw Object.assign(new Error(`can't parse: ${SECRET}`), { name: 'BotApiError', code: 400, description: SECRET, method }); };
+  try {
+    world({ embed: echo(400), model: echo(422) }); setSpent(0); await write(`send word42 ${SECRET}`); await answerNow(); const l = await log(); assert.deepEqual([l.first.embedError, l.answer.error], ['HTTP 400 5006', 'HTTP 422 5006']); assert.ok(!logged().includes(SECRET));
+    world({ api: (m) => (m === 'sendMessage' ? null : tg(m)) }); await write(`Как ${SECRET}?`); await answerNow(); assert.deepEqual((await log()).answer.errors, ['edit: 400 editMessageText', 'editPlain: 400 editMessageText']); assert.ok(!logged().includes(SECRET));
+    for (const e of [new Error(SECRET), new TypeError(SECRET), Object.assign(new Error(SECRET), { type: 'UNAVAILABLE' })]) { world(); state.kvAdd = (k) => { if (k.startsWith('q:')) throw e; }; await write(`Как ${SECRET}?`); assert.match(last().text, /Попробуйте ещё раз/); }
+  } finally { console.error = error; }
+  assert.equal(seen.length, 3); for (const [i, head] of ['Error', 'TypeError', 'UNAVAILABLE'].entries()) assert.ok(seen[i].startsWith(head), seen[i]); assert.doesNotMatch(seen.join(), new RegExp(SECRET));
+}
+console.log('Журнал без чужих текстов: проверено');
 
 // Общий сервис. Канал app вызываем напрямую, без чата
 const service = await import(`${T}lib/question.js`); const ME = { user: 7 }; let keys = 0;

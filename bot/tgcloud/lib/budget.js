@@ -17,7 +17,7 @@ export async function takeQuestion(user, ms) {
   return Number.isSafeInteger(count) && count > 0 && count <= QUESTIONS_PER_DAY;
 }
 
-const limited = () => Object.assign(new Error('дневной лимит исчерпан'), { limited: true });
+const limited = () => Object.assign(new Error('дневной лимит исчерпан'), { limited: true, code: 'DAILY_LIMIT' });
 /** Cloudflare сообщает, что бесплатный лимит аккаунта кончился раньше нашего: его расходуют и эксперименты.
  *  Статус и текст вместе, по https://developers.cloudflare.com/workers-ai/platform/errors/: 429 бывает и при нехватке мощностей. */
 const quota = (e) => e?.status === 429 && /used up your daily free allocation/i.test(e.message);

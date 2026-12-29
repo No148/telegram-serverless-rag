@@ -18,6 +18,76 @@
 5. В чате и Mini App проверить «Почему этот результат?», вкладку «Вместе», номера источников и фрагмент первого источника. Проверить высоту карточки при вводе, повтор после потери связи и чтение после открытия. Снять демонстрацию только на выложенной версии.
 6. При регрессии вернуть предыдущий комплект кода и статики, сохранив новый токен. Учитывать, что отложенные задачи выполнят уже развёрнутый код. Не удалять данные вопросов, счётчики или индекс при возврате.
 
+## Профиль бота
+
+28 декабря 2026 года имя бота «Serverless Rag», описание, «О боте» и список команд пусты. Тексты для @BotFather → Edit Bot готовы, в профиль ещё не внесены.
+
+### Русский
+
+Имя, до 64 знаков:
+
+```text
+Ответы по Bot API · Serverless RAG
+```
+
+О боте, до 120 знаков:
+
+```text
+Ответы по документации Bot API. Открытый RAG-бот на Telegram Serverless: github.com/No148/telegram-serverless-rag
+```
+
+Описание, до 512 знаков:
+
+```text
+Задайте вопрос о Telegram Bot API по-русски или по-английски. Бот найдёт разделы документации и даст короткий ответ со ссылками.
+
+Поиск и база работают на Telegram Serverless. О самом Serverless бот пока не отвечает.
+
+До 10 вопросов в сутки. Вопрос обрабатывает Cloudflare Workers AI, не присылайте токены и личные данные.
+
+Код: github.com/No148/telegram-serverless-rag
+Статья: https://dev.to/no148/did-search-fail-or-did-my-telegram-bot-get-the-answer-wrong-5foh
+```
+
+### English
+
+Имя, до 64 знаков:
+
+```text
+Bot API Answers · Serverless RAG
+```
+
+О боте, до 120 знаков:
+
+```text
+Answers from the Bot API docs. An open-source RAG bot on Telegram Serverless: github.com/No148/telegram-serverless-rag
+```
+
+Описание, до 512 знаков:
+
+```text
+Ask about the Telegram Bot API in English or Russian. The bot finds sections of the docs and gives a short answer with links.
+
+Search and the database run on Telegram Serverless. It can’t answer questions about Serverless itself yet.
+
+Up to 10 questions a day. Cloudflare Workers AI processes your question, so don’t send tokens or personal data.
+
+Code: github.com/No148/telegram-serverless-rag
+Article: https://dev.to/no148/did-search-fail-or-did-my-telegram-bot-get-the-answer-wrong-5foh
+```
+
+### Остальное
+
+- **Политика конфиденциальности:** указать `https://github.com/No148/telegram-serverless-rag/blob/main/PRIVACY.md`. [Стандартная политика Telegram](https://telegram.org/privacy-tpa) не подходит: по её пункту 6.2 данные не передаются третьим лицам без разрешения пользователя, а бот отправляет вопрос в Cloudflare.
+- **Порядок.** Ссылка на [PRIVACY.md](../PRIVACY.md) стоит в приветствии и в Mini App. До отправки коммита в GitHub она не открывается, поэтому сначала push, потом доступ для гостей.
+- **Группы.** Бот отвечает только в личном чате, поэтому добавление в группы лучше отключить: Bot Settings → Allow Groups.
+
+## Сверка документации
+
+28 декабря 2026 года страницы Bot API и Bots FAQ скачаны заново. Они совпали со срезом от 26 декабря, из которого собран корпус (Bot API 10.5), поэтому версия корпуса прежняя.
+
+Перед открытием повторить `fetch` из [итерации 1](../experiments/iteration-1/README.md). Если идентификатор среза снова `1ebcdf43…`, достаточно обновить дату в [render.js](../bot/tgcloud/lib/render.js), [text.js](../bot/app/text.js) и макете. `npm test` проверит, что в этот день сверка была. Если срез другой или `fetch` остановился из-за числа заголовков, решить, собирать ли корпус версии 2.
+
 ## До публичного доступа
 
 Отдельно нужны проверка с другим аккаунтом, обратная связь участников и замер пользовательских задач. Лимит вопросов не защищает от расхода с множества аккаунтов. Проверить фактические квоты, приватность истории, расход на эмбеддинги, порядок остановки и возврат в закрытый режим. При добавлении документации Serverless в корпус нужны новые вопросы и новый замер. Исходные 60 уже использованы.

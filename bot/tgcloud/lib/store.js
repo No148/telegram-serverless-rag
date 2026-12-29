@@ -9,7 +9,14 @@ import { now, withDeadline } from './clock.js';
 import { count, nameOf } from './stats.js';
 
 export const DAY_MS = 86400e3;
-export const brief = (e) => String(e?.message ?? e).slice(0, 160);
+/** Ошибка для журнала: имя, HTTP-статус, коды и метод Telegram. Текста нет намеренно: Cloudflare и Telegram могут процитировать в нём вопрос или ответ.
+ *  Своим ошибкам, которые нужно различать в журнале, задаём code. */
+export function brief(e) {
+  const { name, status, code, type, method, codes = [] } = e ?? {}; const word = (x) => typeof x === 'string' && /^\w{1,40}$/.test(x); const known = (x) => Number.isInteger(x) || word(x);
+  return [Number.isInteger(status) && `HTTP ${status}`, ...[code, type, ...codes].filter(known), word(method) && method].filter(Boolean).join(' ') || (word(name) ? name : 'Error');
+}
+/** То же в консоль, с файлом и строкой, где ошибка возникла. */
+export const report = (e) => { const at = String(e?.stack ?? '').replace(String(e?.message ?? ''), '').match(/[\w-]+\.js:\d+/); console.error(brief(e), at?.[0] ?? ''); };
 export const pause = (ms) => withDeadline(new Promise(() => {}), ms);
 export async function retry(go, times = 3) { for (let left = times; ; left--) try { return await go(); } catch (e) { if (left === 1) throw e; } }
 

@@ -2,9 +2,11 @@
 // Ссылки ставит только этот модуль, по номерам источников. Адреса из текста модели остаются некликабельными.
 import { segments } from './reply.js';
 
+// Числа и дату в приветствии сверяет test/bot.mjs: лимит из budget.js, срок из store.js, документация из итерации 1.
+const REPO = 'https://github.com/No148/telegram-serverless-rag';
 const TEXT = {
   ru: {
-    start: 'Задайте вопрос о Telegram Bot API по-русски или по-английски, и я отвечу по официальной документации со ссылками на разделы.\n\nСначала пришлю найденные разделы, через несколько секунд заменю их коротким ответом.\n\nВопрос уходит во внешний сервис Cloudflare Workers AI: там работают модели поиска и ответа. Не присылайте токены и личные данные. Модель может ошибиться, проверяйте ответ по ссылке.',
+    start: 'Задайте вопрос о Telegram Bot API по-русски или по-английски, и я отвечу по официальной документации со ссылками на разделы.\n\nСначала пришлю найденные разделы, через несколько секунд заменю их коротким ответом. Каждый вопрос рассматриваю отдельно.\n\nВопрос уходит во внешний сервис Cloudflare Workers AI: там работают модели поиска и ответа. Не присылайте токены и личные данные. Модель может ошибиться, проверяйте ответ по ссылке.\n\n• До 10 новых вопросов в сутки, вместе с Mini App. Лимит обновляется в 00:00 UTC.\n• Вопрос и ответ хранятся на сервере бота сутки.\n• Документация: Bot API 10.5 на 28 декабря 2026 года.\n\n' + `Бот работает на Telegram Serverless. Код и статьи: ${REPO}\nКакие данные хранит бот: ${REPO}/blob/main/PRIVACY.md`,
     textOnly: 'Напишите вопрос текстом, например: что делать, если бот получил retry_after?',
     tooLong: 'Вопрос слишком длинный. Сократите его до 1000 знаков.',
     personal: 'Вы исчерпали личный лимит вопросов в чате и Mini App. Новые вопросы доступны с 00:00 UTC.',
@@ -15,11 +17,11 @@ const TEXT = {
     rated: 'Спасибо, оценка сохранена.', rateExpired: 'Оценить ответ можно в течение суток после вопроса.', rateUnknown: 'Этот ответ оценить нельзя.', rateBroken: 'Не получилось сохранить оценку. Попробуйте ещё раз.',
     wait: 'Нашёл разделы, готовлю короткий ответ…',
     failed: 'Подготовить ответ не удалось. Подходящие разделы:',
-    limited: 'Лимит ответов на сегодня исчерпан, он обновится в 00:00 UTC. Подходящие разделы:',
+    limited: 'Общий лимит ответов бота на сегодня исчерпан, он обновится в 00:00 UTC. Подходящие разделы:',
     sources: 'Источники:', near: 'Похожие разделы, но ответа в них может не быть:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:',
   },
   en: {
-    start: 'Ask a question about the Telegram Bot API in English or Russian, and I will answer from the official docs with links to the sections.\n\nFirst I send the sections I found, then replace them with a short answer in a few seconds.\n\nYour question goes to an external service, Cloudflare Workers AI, which runs the search and answer models. Do not send tokens or personal data. The model can be wrong, so check the answer against the link.',
+    start: 'Ask a question about the Telegram Bot API in English or Russian, and I will answer from the official docs with links to the sections.\n\nFirst I send the sections I found, then replace them with a short answer in a few seconds. I treat each question on its own.\n\nYour question goes to an external service, Cloudflare Workers AI, which runs the search and answer models. Do not send tokens or personal data. The model can be wrong, so check the answer against the link.\n\n• Up to 10 new questions a day, shared with the Mini App. The limit resets at 00:00 UTC.\n• The bot’s server keeps each question and answer for 24 hours.\n• Documentation: Bot API 10.5 as of December 28, 2026.\n\n' + `The bot runs on Telegram Serverless. Code and articles: ${REPO}\nWhat data the bot stores: ${REPO}/blob/main/PRIVACY.md`,
     textOnly: 'Send your question as text, for example: what should I do about retry_after?',
     tooLong: 'The question is too long. Please keep it under 1000 characters.',
     personal: 'You’ve reached your daily question limit across chat and the Mini App. You can ask again at 00:00 UTC.',
@@ -30,7 +32,7 @@ const TEXT = {
     rated: 'Thanks, your rating is saved.', rateExpired: 'You can rate an answer within 24 hours of asking.', rateUnknown: 'This answer can’t be rated.', rateBroken: 'Couldn’t save your rating. Please try again.',
     wait: 'Found some sections, preparing a short answer…',
     failed: 'I could not prepare an answer. Sections that may help:',
-    limited: 'Today\'s answer limit is used up. It resets at 00:00 UTC. Sections that may help:',
+    limited: 'The bot’s shared answer limit for today is used up. It resets at 00:00 UTC. Sections that may help:',
     sources: 'Sources:', near: 'Similar sections, but they may not have the answer:', unsourced: 'The model gave no source, so check the answer against these sections:',
   },
 };

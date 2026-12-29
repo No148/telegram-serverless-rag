@@ -1,11 +1,13 @@
 // Все строки интерфейса. Язык ответа от них не зависит.
 /** «2-е место» и «2-м месте» без переноса внутри. */
 const nth = (n, end, noun) => `${n}\u2011${end}\u00a0${noun}`;
+export const REPO = 'https://github.com/No148/telegram-serverless-rag'; export const PRIVACY = `${REPO}/blob/main/PRIVACY.md`;
 export const TEXT = {
   ru: {
     title: 'Ответы по Bot API', intro: 'Короткие ответы со ссылками на официальную документацию', ask: 'Задайте вопрос по Bot API', next: 'Новый вопрос', send: 'Отправить вопрос',
     warning: 'Для поиска и ответа вопрос передаётся во внешний сервис Cloudflare Workers AI. Не отправляйте токены и личные данные. Проверяйте ответ по источникам.',
     storing: 'Ответы сохраняются в облаке Telegram. Это можно отключить в настройках истории.',
+    rules: 'До 10 новых вопросов в сутки вместе с чатом. Вопрос и ответ хранятся на сервере бота сутки.', docs: 'Документация: Bot API 10.5 на 28 декабря 2026 года', code: 'Код на GitHub', privacy: 'Какие данные хранятся',
     examples: 'Примеры вопросов', example: ['Файл какого размера бот может скачать?', 'Как долго Telegram хранит неполученные обновления?', 'Чем webhook отличается от getUpdates?'],
     alone: 'Каждый вопрос рассматривается отдельно', busy: 'Следующий вопрос можно отправить после ответа', tooLong: 'Вопрос слишком длинный. Сократите его до 1000 знаков.',
     question: 'Ваш вопрос', searching: 'Ищем разделы документации…', waiting: 'Разделы найдены. Готовим ответ…', found: 'Найденные разделы', near: 'Похожие разделы, но ответа в них может не быть', sources: 'Источники', source: 'Источник',
@@ -13,7 +15,7 @@ export const TEXT = {
     empty: 'Ничего не нашлось. Добавьте имя метода или код ошибки, например retry_after или 429.', failed: 'Подготовить ответ не удалось. Проверьте найденные разделы.', broken: 'Поиск не сработал. Попробуйте ещё раз.',
     late: 'Ответа пока нет. Прошло больше минуты.', check: 'Проверить ответ', unsent: 'Вопрос не отправлен. Проверьте связь и попробуйте ещё раз.', again: 'Отправить снова',
     personal: (time) => `Вы исчерпали личный лимит вопросов в чате и Mini App. Он обновится в 00:00 UTC (${time} по местному времени).`,
-    limit: (time) => `Лимит ответов на сегодня исчерпан. Он обновится в 00:00 UTC (${time} по местному времени).`,
+    limit: (time) => `Общий лимит ответов бота на сегодня исчерпан. Он обновится в 00:00 UTC (${time} по местному времени).`,
     closed: 'Доступ сейчас ограничен, новые вопросы не принимаются. Попробуйте позже.', outside: 'Откройте приложение в Telegram, чтобы задать вопрос.', offline: 'Нет связи. Лента и черновик сохранены на этом экране.',
     restoring: 'Проверяем, готов ли ответ на последний вопрос…', expired: 'Срок хранения ответа истёк. Проверьте историю или задайте вопрос ещё раз.', missing: 'Последний вопрос не найден. Отправьте его ещё раз.', fragile: 'Если закрыть приложение до ответа, он не восстановится.',
     edit: 'Изменить вопрос', star: 'Добавить в избранное', unstar: 'Убрать из избранного', starFailed: 'Не удалось изменить избранное. Попробуйте ещё раз.',
@@ -29,7 +31,7 @@ export const TEXT = {
     about: { dense: 'Находит разделы, близкие к вопросу по смыслу, даже если слова не совпали.', bm25: 'Находит разделы, где есть слова из вопроса.', rrf: 'Объединяет оба списка: выше те разделы, у которых выше места.' },
     compared: 'Два других способа посчитаны только для сравнения.', noCompare: 'Поиск по смыслу был недоступен, поэтому сравнить способы нельзя.',
     usedIn: (list) => (list.length === 1 ? `Ответ ссылается на источник [${list[0]}].` : `Ответ ссылается на источники ${list.slice(0, -1).map((n) => `[${n}]`).join(', ')} и [${list.at(-1)}].`),
-    verdict: { waiting: 'Ответ готовится.', refusal: 'Модель не нашла ответа в этих разделах.', answer: 'Модель не указала источники.', failed: 'Подготовить ответ не удалось.', limit: 'Лимит ответов был исчерпан, модель не вызывали.' }, refresh: 'Обновить',
+    verdict: { waiting: 'Ответ готовится.', refusal: 'Модель не нашла ответа в этих разделах.', answer: 'Модель не указала источники.', failed: 'Подготовить ответ не удалось.', limit: 'Общий лимит ответов был исчерпан, модель не вызывали.' }, refresh: 'Обновить',
     noWords: 'Слов вопроса в документации нет, поэтому поиск по словам ничего не нашёл.', sameList: 'Слов вопроса в документации нет, поэтому список повторяет поиск по смыслу.',
     cited: (n) => `Источник ответа [${n}]`, sent: 'Передан модели', picked: 'Отобран для ответа', notSent: 'Модели не передавался',
     place: (name, place, depth) => `${{ dense: 'по смыслу', bm25: 'по словам', rrf: 'вместе' }[name]} ${place ? nth(place, 'е', 'место') : `вне первых ${depth}`}`,
@@ -42,6 +44,7 @@ export const TEXT = {
     title: 'Bot API answers', intro: 'Short answers with links to the official documentation', ask: 'Ask a question about the Bot API', next: 'New question', send: 'Send question',
     warning: 'Your question is sent to Cloudflare Workers AI for search and answer generation. Don’t send tokens or personal data. Check the answer against the sources.',
     storing: 'Answers are saved in Telegram’s cloud. You can turn this off in history settings.',
+    rules: 'Up to 10 new questions a day, shared with the chat. The bot’s server keeps each question and answer for 24 hours.', docs: 'Documentation: Bot API 10.5 as of December 28, 2026', code: 'Code on GitHub', privacy: 'What data is stored',
     examples: 'Example questions', example: ['How large a file can a bot download?', 'How long does Telegram keep updates my bot hasn’t received?', 'How does a webhook differ from getUpdates?'],
     alone: 'Each question is answered independently', busy: 'You can send the next question after this answer', tooLong: 'Your question is too long. Please keep it under 1,000 characters.',
     question: 'Your question', searching: 'Searching the documentation…', waiting: 'Found matching sections. Preparing an answer…', found: 'Matching sections', near: 'Similar sections, but they may not have the answer', sources: 'Sources', source: 'Source',
@@ -49,7 +52,7 @@ export const TEXT = {
     empty: 'Nothing found. Add a method name or error code, such as retry_after or 429.', failed: 'We couldn’t generate an answer. Try the sections below.', broken: 'Search failed. Please try again.',
     late: 'It’s been over a minute. The answer isn’t ready yet.', check: 'Check for an answer', unsent: 'Your question wasn’t sent. Check your connection and try again.', again: 'Try again',
     personal: (time) => `You’ve reached your daily question limit across chat and the Mini App. It resets at 00:00 UTC (${time} local time).`,
-    limit: (time) => `You’ve reached today’s limit. It resets at 00:00 UTC (${time} local time).`,
+    limit: (time) => `The bot’s shared answer limit for today is used up. It resets at 00:00 UTC (${time} local time).`,
     closed: 'Access is limited right now, and new questions aren’t being accepted. Please try again later.', outside: 'Open this app in Telegram to ask a question.', offline: 'You’re offline. Your questions and draft are still here.',
     restoring: 'Checking for an answer to your last question…', expired: 'This answer has expired. Check your history or ask again.', missing: 'We couldn’t find your last question. Please send it again.', fragile: 'If you close the app before the answer arrives, it can’t be restored.',
     edit: 'Edit question', star: 'Add to favorites', unstar: 'Remove from favorites', starFailed: 'Couldn’t update favorites. Please try again.',
@@ -65,7 +68,7 @@ export const TEXT = {
     about: { dense: 'Finds sections close in meaning to the question, even if the words differ.', bm25: 'Finds sections that contain words from the question.', rrf: 'Merges both lists: the higher a section’s places, the higher it goes.' },
     compared: 'The other two methods are shown only for comparison.', noCompare: 'Search by meaning was unavailable, so there is nothing to compare.',
     usedIn: (list) => (list.length === 1 ? `The answer cites source [${list[0]}].` : `The answer cites sources ${list.slice(0, -1).map((n) => `[${n}]`).join(', ')} and [${list.at(-1)}].`),
-    verdict: { waiting: 'The answer is on its way.', refusal: 'The model found no answer in these sections.', answer: 'The model cited no sources.', failed: 'We couldn’t generate an answer.', limit: 'The daily limit was used up, so the model wasn’t called.' }, refresh: 'Refresh',
+    verdict: { waiting: 'The answer is on its way.', refusal: 'The model found no answer in these sections.', answer: 'The model cited no sources.', failed: 'We couldn’t generate an answer.', limit: 'The bot’s shared daily limit was used up, so the model wasn’t called.' }, refresh: 'Refresh',
     noWords: 'The docs contain none of the words in this question, so keyword search found nothing.', sameList: 'The docs contain none of the words in this question, so this list repeats search by meaning.',
     cited: (n) => `Cited in the answer [${n}]`, sent: 'Sent to the model', picked: 'Selected for the answer', notSent: 'Not sent to the model',
     place: (name, place, depth) => `${{ dense: 'meaning', bm25: 'keywords', rrf: 'combined' }[name]} ${place ? `#${place}` : `outside top ${depth}`}`,

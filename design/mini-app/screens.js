@@ -15,6 +15,8 @@ const paths = {
   swap: 'M3 8h17l-4-4M21 16H4l4 4',
   open: 'M5 19 19 5M8 5h11v11',
   edit: 'm4 16 12-12q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4',
+  good: 'M7 11v9H4v-9zM7 11l4-8q3 0 2.5 4l-.5 3h6q2.5 0 2 2.5l-1.5 6q-.5 1.5-2 1.5H7',
+  bad: 'M7 13V4H4v9zM7 13l4 8q3 0 2.5-4l-.5-3h6q2.5 0 2-2.5l-1.5-6q-.5-1.5-2-1.5H7',
   star: 'm12 2 3.1 6.5 7 1-5.1 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5.1-5 7-1z'
 }
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
@@ -40,6 +42,7 @@ const examples = t(
   ['Фото весит 8 МБ. Получится ли отправить его ссылкой?', 'Какой длины может быть callback_data?', 'Чем webhook отличается от getUpdates?'],
   ['Can I send an 8 MB photo by URL?', 'How long can callback_data be?', 'How does a webhook differ from getUpdates?']
 )
+const repo = 'https://github.com/No148/telegram-serverless-rag'
 const docs = ['Sending files','sendPhoto','InputMediaPhoto','sendDocument','PhotoSize']
 const url = title => 'https://core.telegram.org/bots/api#' + title.toLowerCase().replaceAll(' ','-')
 const cite = (n,title=docs[n-1]) => `<a class="cite" href="${url(title)}" aria-label="${t('Источник','Source')} ${n}, ${title}">[${n}]</a>`
@@ -52,10 +55,13 @@ function home(name) {
     <p>${t('Короткие ответы со ссылками на официальную документацию','Short answers with links to the official documentation')}</p></div>
     ${field(t('Задайте вопрос по Bot API','Ask a question about the Bot API'),name==='invalid'?(examples[0]+' ').repeat(32).slice(0,1018):['filled','keyboard'].includes(name)?examples[0]:'',name==='closed')}
     ${name==='closed'?notice(t('Доступ сейчас ограничен, новые вопросы не принимаются. Попробуйте позже.','Access is limited right now, and new questions aren’t being accepted. Please try again later.'),'alert'):''}
-    ${name==='closed'?'':`<aside>${icon('info')}<span>${t('Для поиска и ответа вопрос передаётся во внешний сервис Cloudflare Workers AI. Не отправляйте токены и личные данные. Проверяйте ответ по источникам.', 'Your question is sent to Cloudflare Workers AI for search and answer generation. Don’t send tokens or personal data. Check the answer against the sources.')}</span></aside>`}
+    ${name==='closed'?'':`<aside>${icon('info')}<span>${t('Для поиска и ответа вопрос передаётся во внешний сервис Cloudflare Workers AI. Не отправляйте токены и личные данные. Проверяйте ответ по источникам.', 'Your question is sent to Cloudflare Workers AI for search and answer generation. Don’t send tokens or personal data. Check the answer against the sources.')}</span></aside>
+    <aside>${icon('clock')}<span>${t('До 10 новых вопросов в сутки вместе с чатом. Вопрос и ответ хранятся на сервере бота сутки.','Up to 10 new questions a day, shared with the chat. The bot’s server keeps each question and answer for 24 hours.')}</span></aside>
+    <aside>${icon('history')}<span>${t('Ответы сохраняются в облаке Telegram. Это можно отключить в настройках истории.','Answers are saved in Telegram’s cloud. You can turn this off in history settings.')}</span></aside>`}
     ${name==='keyboard'?keyboard():''}
     ${name==='closed'?'':`<h2>${t('Примеры вопросов','Example questions')}</h2>
-    <div class="list">${examples.map((q,i)=>`<button data-example="${i}">${icon(['photo','code','swap'][i])}<span>${q}</span></button>`).join('')}</div>`}`
+    <div class="list">${examples.map((q,i)=>`<button data-example="${i}">${icon(['photo','code','swap'][i])}<span>${q}</span></button>`).join('')}</div>
+    <div class="about-bot">${t('Документация: Bot API 10.5 на 28 декабря 2026 года','Documentation: Bot API 10.5 as of December 28, 2026')}<div><a href="${repo}">${t('Код на GitHub','Code on GitHub')}</a><a href="${repo}/blob/main/PRIVACY.md">${t('Какие данные хранятся','What data is stored')}</a></div></div>`}`
 }
 function reply(russian=false) {
   const choose=russian?(ru=>ru):t
@@ -68,6 +74,12 @@ function sources(items=docs.slice(0,2),heading=t('Источники','Sources')
 }
 function star(active=false) {
   return `<button aria-label="${active?t('Убрать из избранного','Remove from favorites'):t('Добавить в избранное','Add to favorites')}" aria-pressed="${active}" class="star">${icon('star')}</button>`
+}
+// Оценка есть только у ответа и отказа, младше суток. Поэтому у сохранённого ответа её нет
+function rating(name) {
+  if (!['answer','long','uncited','refusal','words','unsaved','full'].includes(name)) return ''
+  const one=(kind,label)=>`<button data-rate aria-pressed="${name==='long'&&kind==='good'}">${icon(kind)}${label}</button>`
+  return `<div class="rate" role="group" aria-label="${t('Оценка ответа','Rate this answer')}">${one('good',t('Полезно','Helpful'))}${one('bad',t('Не помогло','Not helpful'))}</div>`
 }
 const idleNote=t('Каждый вопрос рассматривается отдельно','Each question is answered independently')
 const busyNote=t('Следующий вопрос можно отправить после ответа','You can send the next question after this answer')
@@ -114,7 +126,7 @@ function result(name) {
     case 'search': return notice(t('Поиск не сработал. Попробуйте ещё раз.','Search failed. Please try again.'),'alert')+action(t('Отправить снова','Try again'),'searching','retry')
     case 'timeout': return notice(t('Ответа пока нет. Прошло больше минуты.','It’s been over a minute. The answer isn’t ready yet.'))+
       action(t('Проверить ответ','Check for an answer'),'waiting','retry')+all
-    case 'limit': return notice(t('Лимит ответов на сегодня исчерпан. Он обновится в 00:00 UTC (07:00 по местному времени).','You’ve reached today’s limit. It resets at 00:00 UTC (07:00 local time).'),'clock')+all
+    case 'limit': return notice(t('Общий лимит ответов бота на сегодня исчерпан. Он обновится в 00:00 UTC (07:00 по местному времени).','The bot’s shared answer limit for today is used up. It resets at 00:00 UTC (07:00 local time).'),'clock')+all
     default: return body(name==='saved'?'<div lang="ru">'+reply(true)+'</div>':reply())+sources()
   }
 }
@@ -136,7 +148,7 @@ function card(name) {
   const actions=saved?`<div class="actions">${edit}${action(t('Удалить','Delete'),'delete','trash')}</div>`:edit
   return `<article data-state="${name}">
     <header>${saved?when:t('Ваш вопрос','Your question')}<p>${question(name)}</p></header>
-    <div class="result">${result(name)}</div>
+    <div class="result">${result(name)}${rating(name)}</div>
     ${name==='unsaved'?notice(t('Не сохранено. Не удалось добавить ответ в историю.','Not saved. Couldn’t add this answer to your history.'),'alert')+
       `<div class="options">${action(t('Повторить','Retry'),'answer')}</div>`:''}
     ${name==='full'?notice(t('Не сохранено. В истории закончилось место. Удалите ненужные записи и повторите.','Not saved. Your history is full. Delete some entries, then try again.'),'alert')+
@@ -268,6 +280,7 @@ document.addEventListener('click',event=>{
     sync(input)
     input.focus()
   }
+  if (button.matches('[data-rate]')) button.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
   if (button.matches('.star')) {
     const active=button.getAttribute('aria-pressed')!=='true'
     button.setAttribute('aria-pressed',String(active))

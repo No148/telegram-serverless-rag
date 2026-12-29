@@ -4,7 +4,7 @@ import { METHODS, dropped, excerpt, formula, rows } from './explain.js';
 import { createHistory, nameOf } from './history.js';
 import { blocks, highlight, preview } from './markup.js';
 import { DAY, createPending, createSession } from './session.js';
-import { TEXT } from './text.js';
+import { PRIVACY, REPO, TEXT } from './text.js';
 
 const app = window.Telegram?.WebApp; const user = app?.initDataUnsafe?.user; const inside = Boolean(app?.initData && user?.id);
 const $ = (id) => document.getElementById(id); const LIMIT = 1000; const PAGE = 20;
@@ -43,10 +43,10 @@ const button = (label, onclick, svg, more = '') => el(`button${more}`, { onclick
 const notice = (text, kind = 'info') => el(`div.notice.${kind}`, null, icon(kind), el('span', null, text));
 /** Длинным именам методов подсказываем места переноса. */
 const breakable = (text) => text.replace(/([a-z0-9_])(?=[A-Z])/g, '$1\u0000').split('\u0000').flatMap((x, i) => (i && text.length > 20 ? [el('wbr'), x] : [x]));
+const outside = (url) => ({ href: url, target: '_blank', rel: 'noopener', onclick: (e) => { if (inside && app.openLink) { e.preventDefault(); app.openLink(url); } } });
 function link(source, className, ...children) {
   const safe = typeof source.url === 'string' && source.url.startsWith(DOCS) ? source.url : DOCS;
-  return el(`a.${className}`, { href: safe, target: '_blank', rel: 'noopener', 'aria-label': className === 'cite' ? `${t().source} ${source.n}, ${source.title}` : null,
-    onclick: (e) => { if (inside && app.openLink) { e.preventDefault(); app.openLink(safe); } } }, children);
+  return el(`a.${className}`, { ...outside(safe), 'aria-label': className === 'cite' ? `${t().source} ${source.n}, ${source.title}` : null }, children);
 }
 const spans = (list, sources) => list.map((x) => ('code' in x ? el('code', null, breakable(x.code)) : 'bold' in x ? el('strong', null, spans(x.bold, sources)) : 'cite' in x ? cite(x.cite, sources) : x.text.replace(/(\d) (?=(?:[КМГ]Б|[KMG]B)(?![\p{L}\d]))/gu, '$1\u00a0')));
 const cite = (n, sources) => { const s = sources.find((x) => x.n === n); return s ? link(s, 'cite', `[${n}]`) : `[${n}]`; };
@@ -116,9 +116,10 @@ function drawHome() {
   $('notices').replaceChildren(...[state.offline && notice(x.offline, 'offline'), state.restoring && notice(x.restoring, 'spinner'), state.notice && notice(x[state.notice])].filter(Boolean));
   $('first').hidden = feed && !state.closed; // сообщение о закрытом доступе нужно и под лентой, рядом с полем
   $('first').replaceChildren(...(!inside ? [notice(x.outside, 'alert')] : state.closed ? [el('div', { role: 'alert' }, notice(state.checkFailed ? x.recheckFailed : x.closed, 'alert')), button(x.recheck, checkAccess, state.checking ? 'spinner' : 'retry', state.checking ? '.spinner' : '')] : [
-    el('aside', null, icon('info'), el('span', null, x.warning)),
+    el('aside', null, icon('info'), el('span', null, x.warning)), el('aside', null, icon('clock'), el('span', null, x.rules)),
     ...(state.keep ? [el('aside', null, icon('history'), el('span', null, x.storing))] : []),
-    el('h2', null, x.examples), el('div.list', null, x.example.map((q, i) => button(el('span', null, q), () => fill(q), ['file', 'clock', 'swap'][i])))]));
+    el('h2', null, x.examples), el('div.list', null, x.example.map((q, i) => button(el('span', null, q), () => fill(q), ['file', 'clock', 'swap'][i]))),
+    el('div.about-bot', null, x.docs, el('div', null, el('a', outside(REPO), x.code), el('a', outside(PRIVACY), x.privacy)))]));
   syncField();
 }
 const tall = (node) => node.getBoundingClientRect().height; // точнее offsetHeight, который округляет

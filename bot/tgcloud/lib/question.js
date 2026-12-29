@@ -138,7 +138,7 @@ export async function solve(id) {
     const r = await generate(q.question, buildContext(q.list, await chunksFor(q.ver, q.list.slice(0, SECTIONS))), q.lang);
     Object.assign(log, { neurons: r.neurons, output: r.output, finish: r.finish });
     const reply = parseReply(r.text, q.sources.length);
-    if (r.finish !== 'stop' || !reply.text) throw new Error('ответ пустой или оборван');
+    if (r.finish !== 'stop' || !reply.text) throw Object.assign(new Error('ответ пустой или оборван'), { code: 'EMPTY_REPLY' });
     return reply;
   };
   const g = await withDeadline(work(), MODEL_MS); log.model = (await now()) - start;

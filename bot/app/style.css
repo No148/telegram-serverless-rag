@@ -51,6 +51,9 @@ aside,.note { font-size:14px; line-height:20px; color:var(--muted); margin:12px 
 aside { display:flex; gap:8px }
 aside svg { width:18px; height:18px; margin-top:1px }
 #first h2 { margin:32px 4px 12px }
+#first .about-bot { margin:24px 4px 0; font-size:14px; line-height:20px; color:var(--muted) }
+.about-bot div { display:flex; flex-wrap:wrap; column-gap:24px }
+.about-bot a { display:flex; align-items:center; min-height:44px }
 #composer.next { margin-top:24px }
 .list button { justify-content:flex-start; width:100%; padding:16px; gap:12px; text-align:left; color:inherit; font:400 16px/22px system-ui,sans-serif }
 .list button+button,.source+.source { border-top:1px solid var(--line) }

@@ -5,6 +5,7 @@ import { receive, send } from '../lib/chat.js';
 import { languageOf } from '../lib/llm_request.js';
 import { LIMIT } from '../lib/question.js';
 import { say } from '../lib/render.js';
+import { report } from '../lib/store.js';
 
 export default async function (message, ctx) {
   if (message.chat.type !== 'private' || !message.from) return;
@@ -14,7 +15,7 @@ export default async function (message, ctx) {
     return;
   }
   const lang = text && !text.startsWith('/') ? languageOf(text) : message.from.language_code === 'ru' ? 'ru' : 'en';
-  let open; try { open = await allowed(message.from.id); } catch (e) { console.error(e); return void (await send(chatId, say(lang, 'broken'))); }
+  let open; try { open = await allowed(message.from.id); } catch (e) { report(e); return void (await send(chatId, say(lang, 'broken'))); }
   // Закрыто: объясняем один раз в сутки, дальше молчим
   if (!open) { if (await kv.add(`closed:${message.from.id}`, 1, { ttl: 86400 })) await send(chatId, say(lang, 'closed')); return; }
   const update = ctx.update.update_id; if (!(await kv.add(`upd:${update}`, 1, { ttl: 86400 }))) return; // повторная доставка
@@ -23,5 +24,5 @@ export default async function (message, ctx) {
   if (text.startsWith('/')) return void (await send(chatId, say(lang, 'start')));
   if ([...text].length > LIMIT) return void (await send(chatId, say(lang, 'tooLong')));
   try { await receive({ update, user: message.from.id, chatId, text }); }
-  catch (e) { console.error(e); await send(chatId, say(lang, 'broken')); }
+  catch (e) { report(e); await send(chatId, say(lang, 'broken')); }
 }
