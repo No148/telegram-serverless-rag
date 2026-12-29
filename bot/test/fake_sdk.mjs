@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 
 export const sqlite = new DatabaseSync(':memory:'); export const kv = new Map();
-export const state = { fetch: null, enqueue: null, api: null, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, kvSwap: null, reads: null, hide: null, stale: null, skip: 0 };
+export const state = { fetch: null, enqueue: null, api: null, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, kvSwap: null, cacheGet: null, reads: null, hide: null, stale: null, skip: 0 };
 // hide(ключ, настройки): true, если запись ещё не видна. stale(ключ, настройки): прежнее значение, если чтение отстало. reads: сюда пишем, какие чтения getMany были согласованными
 export const ttls = new Map(); // срок последней записи ключа в секундах
 // skip: на сколько мс прыгают часы при каждом обращении к cache, чтобы не ждать настоящие 20 с
@@ -14,7 +14,7 @@ globalThis.fakeSdk = {
     async run(sql, p = {}) { sqlite.prepare(sql).run(p); },
     async values(sql, p = {}) { return sqlite.prepare(sql).all(p).map(Object.values); },
   },
-  cache: { async get() { ahead += state.skip; await new Promise((r) => setImmediate(r)); return null; } },
+  cache: { async get(k) { await state.cacheGet?.(k); ahead += state.skip; await new Promise((r) => setImmediate(r)); return null; } },
   kv: {
     async get(k, o) { await state.kvGet?.(k, o); const old = state.stale?.(k, o); if (old) return copy(old); return !state.hide?.(k, o) && kv.has(k) ? copy(kv.get(k)) : null; },
     async getMany(keys, o) { state.reads?.push(Boolean(o?.consistent)); return Promise.all(keys.map((k) => globalThis.fakeSdk.kv.get(k, o))); },

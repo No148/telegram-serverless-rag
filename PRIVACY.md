@@ -23,7 +23,7 @@ The bot runs on [Telegram Serverless](https://core.telegram.org/bots/serverless)
 | Your Telegram ID with the number of questions asked that day | 2 days |
 | A mark that you were told access is limited, with your Telegram ID | 24 hours |
 | Timing and error codes under the question number, without question text or your ID | 3 days |
-| Your rating under the question number, with the language, channel, answer type and a technical number of the button press, without the text or your ID | 30 days |
+| Your rating under the question number, with the question time, language, channel, answer type and a technical number of the button press, without the text or your ID | 30 days |
 | Daily totals, such as the number of questions | 30 days |
 | Your Telegram ID, if the bot's operator added you to the guest list | Until the operator removes it |
 
@@ -66,7 +66,7 @@ If this policy changes, the new version will appear on this page. Its [history](
 | Ваш Telegram ID и число вопросов за день | 2 дня |
 | Отметка с вашим Telegram ID о том, что бот сообщил об ограниченном доступе | Сутки |
 | Время этапов и коды ошибок под номером вопроса, без его текста и вашего ID | 3 дня |
-| Ваша оценка под номером вопроса, язык, канал, вид ответа и технический номер нажатия, без текста и вашего ID | 30 дней |
+| Ваша оценка под номером вопроса, время вопроса, язык, канал, вид ответа и технический номер нажатия, без текста и вашего ID | 30 дней |
 | Общие числа за день, например сколько было вопросов | 30 дней |
 | Ваш Telegram ID, если владелец бота добавил вас в список гостей | Пока владелец его не уберёт |
 

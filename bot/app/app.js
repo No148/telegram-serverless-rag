@@ -86,7 +86,7 @@ async function rate(id, good) {
   const was = state.rates.get(id) ?? {}; if (was.busy || was.good === good) return;
   const put = (mark) => { state.rates.set(id, mark); state.cards.forEach((c) => { if (c.r.id === id) drawCard(c); }); if (state.screen === 'record') draw(); };
   put({ good, busy: true }); const r = await call('rate', { id, good }).catch(() => null);
-  put(r?.state === 'rated' ? { good } : { good: was.good, problem: r ? 'rateClosed' : 'rateFailed' });
+  put(r?.state === 'rated' ? { good } : r ? { good: was.good, problem: 'rateClosed' } : { problem: 'rateFailed' }); // без ответа неизвестно, какая оценка на сервере: не выбрана ни одна, нажать можно любую
 }
 /** Кнопка разбора под источниками. У пустой выдачи и у вопроса, который не дошёл до сервера, разбирать нечего. */
 const result = (r, card) => el('div.result', null, outcome(r, card), r.id && r.sources?.length ? button(t().why, () => openWhy(r), 'info', '.why') : null, rating(r));

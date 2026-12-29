@@ -12,8 +12,10 @@ const DAY = 86400e3; const KEEP_DAYS = 30; const FAILURES = ['limit', 'model', '
 const NAMES = ['asked', 'answer', 'refusal', 'empty', ...FAILURES, 'personal', 'good', 'bad'];
 const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10); const keyOf = (ms, name) => `stat:${dateOf(ms)}:${name}`;
 
-/** Ошибку не бросает и дольше 300 мс не ждёт. at: время вопроса. */
-export const count = (at, name, delta = 1) => withDeadline(kv.incr(keyOf(at, name), delta, delta > 0 ? { ttl: KEEP_DAYS * 86400 } : { create: false }), 300);
+/** Ошибку не бросает и дольше 300 мс не ждёт. at: время вопроса. withDeadline сам бросает, если отказал cache, по которому он следит за сроком. */
+export async function count(at, name, delta = 1) {
+  try { await withDeadline(kv.incr(keyOf(at, name), delta, delta > 0 ? { ttl: KEEP_DAYS * 86400 } : { create: false }), 300); } catch { /* счётчик отстанет */ }
+}
 /** Под каким именем считать записанный итог. */
 export const nameOf = (ans) => (ans.status === 'failed' ? ans.reason : ans.status === 'none' ? 'refusal' : 'answer');
 
