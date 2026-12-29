@@ -7,13 +7,18 @@ import { buildContext } from '../lib/context.js';
 import { now } from '../lib/clock.js';
 import { deliver } from '../lib/delivery.js';
 import { explain } from '../lib/explain.js';
+import { buttons } from '../lib/page.js';
 import { ask, find, result, solve } from '../lib/question.js';
+import { rate } from '../lib/rate.js';
 import { found } from '../lib/render.js';
 import { activeVersion, chunksFor, lexical } from '../lib/search.js';
 import { OWNER_ID } from '../lib/secrets.js';
 import { hexText } from '../lib/sha.js';
 import { DAY_MS, pause } from '../lib/store.js';
+import tap from '../handlers/callback_query.js';
+import accessTask from '../tasks/access.js';
 import answerTask from '../tasks/answer.js';
+import statsTask from '../tasks/stats.js';
 import watchTask from '../tasks/watch.js';
 
 const owner = Number(OWNER_ID); const FRESH = { consistent: true }; const TTL = { ttl: 3600 };
@@ -22,6 +27,18 @@ const QUESTION = 'Как бот отправляет фото через sendPho
 const real = Date.now.bind(Date); const shift = (iso) => { const off = Date.parse(iso) - real(); Date.now = () => real() + off; };
 const testDay = (day) => { if (!/^2001-/.test(day)) throw new Error('только тестовые сутки 2001 года'); return day; };
 const counter = async (key) => (await kv.get(key, FRESH)) ?? 0;
+const accessKey = (tag) => { if (!/^[0-9a-f]{12}$/.test(tag)) throw new Error('неверная метка проверки'); return `check:access:${tag}`; };
+/** Выполняет go с отдельной записью режима. Рабочую запись access не меняем: иначе проверка открыла бы бота всем или закрыла его гостям.
+ *  Подмена не удалась или код пишет режим под другим именем: ошибка до записи. */
+async function apart(tag, go) {
+  const name = accessKey(tag); const { get, compareAndSwap } = kv;
+  const mine = {
+    get: (key, ...rest) => get.call(kv, key === 'access' ? name : key, ...rest),
+    compareAndSwap: (key, was, next) => { if (key !== 'access') throw new Error('режим доступа хранится под другим именем'); return compareAndSwap.call(kv, name, was, next, TTL); },
+  };
+  Object.assign(kv, mine); if (kv.get !== mine.get || kv.compareAndSwap !== mine.compareAndSwap) throw new Error('kv не подменяется, режим доступа не проверен');
+  try { return await go(name); } finally { Object.assign(kv, { get, compareAndSwap }); }
+}
 
 async function makeQuestion({ channel, user = owner }) {
   const version = await activeVersion(); const list = await lexical(version, QUESTION);
@@ -30,8 +47,9 @@ async function makeQuestion({ channel, user = owner }) {
 }
 
 const steps = {
-  /** Вопрос, задача ответа которого «оборвалась»: её не ставим совсем. text: итог записан, но не доставлен. */
-  async seed({ id, channel, watch = [], text, stranger, expired }) {
+  /** Вопрос, задача ответа которого «оборвалась»: её не ставим совсем. text: итог записан, но не доставлен. day: задан в тестовые сутки, туда же попадут его счётчики. */
+  async seed({ id, channel, watch = [], text, stranger, expired, day }) {
+    if (day) shift(`${testDay(day)}T12:00:00Z`);
     const q = await makeQuestion({ channel, user: stranger ? owner + 1 : owner }); if (expired) q.expires = q.at - 1000;
     await kv.set(`q:${id}`, q, TTL); await kv.set(`own:${id}`, q.user, TTL);
     if (text) await kv.set(`ans:${id}`, { status: 'answer', text, cited: [1] }, TTL);
@@ -59,6 +77,31 @@ const steps = {
     const start = await now(); const r = await explain({ user: stranger ? owner + 1 : owner, id }); const ms = (await now()) - start; if (r.state !== 'ready') return { r, ms };
     return { ms, r: { state: r.state, method: r.method, answer: r.answer, lists: r.lists, times: r.times, sent: r.sections.filter((s) => s.n).map((s) => s.url), filled: r.sections.every((s) => s.title && s.text) } };
   },
+  /** Показать или изменить тестовый режим. guest: add или remove, гость это посторонний из enter. broken: испорченная запись, в которой указан public. */
+  access: ({ tag, mode, guest, broken }) => apart(tag, async (name) => {
+    if (broken) { await kv.set(name, { mode: 'public' }, TTL); return accessTask(); }
+    return accessTask(mode || guest ? { ...(mode && { mode }), ...(guest && { [guest]: owner + 1 }) } : undefined);
+  }),
+  /** Кого пускает тестовый режим. Текст пустой, поэтому впущенный получает invalid: ни поиска, ни модели, ни расхода квоты. */
+  enter: ({ tag }) => apart(tag, async () => {
+    const [own, stranger, other] = await Promise.all([0, 1, 2].map(async (n) => (await ask({ user: owner + n, channel: 'app', key: 'check', text: '' })).state !== 'closed')); return { own, stranger, other };
+  }),
+  /** Принятый вопрос постороннего при закрытом доступе. */
+  reread: ({ tag, id }) => apart(tag, async () => { const user = owner + 1; return { result: (await result({ user, id })).state, why: (await explain({ user, id })).state }; }),
+
+  async rate({ id, good, stranger, day }) { if (day) shift(`${testDay(day)}T12:00:00Z`); const r = await rate({ user: stranger ? owner + 1 : owner, id, good }); return { state: r.state, good: r.good }; },
+  /** Нажатие в чате: обработчик напрямую, правка сообщения настоящая. Номера нажатия у Telegram нет, поэтому на answerCallbackQuery придёт ошибка, обработчик её пропускает. */
+  async tap({ id, good, update, day }) {
+    const message = { message_id: await kv.get(`msg:${id}`, FRESH), chat: { id: owner } }; shift(`${testDay(day)}T12:00:00Z`);
+    await tap({ id: 'check', from: { id: owner, language_code: 'ru' }, data: `r:${id}:${Number(good)}`, message }, { update: { update_id: update } }); return {};
+  },
+  /** Правка теми же кнопками: same значит, что в чате сейчас ровно они. */
+  async marked({ id, good }) {
+    try { await api.editMessageReplyMarkup({ chat_id: owner, message_id: await kv.get(`msg:${id}`, FRESH), ...buttons(id, 'ru', { rate: true, good }) }); return { way: 'edit' }; }
+    catch (e) { if (/message is not modified/i.test(`${e?.description ?? ''} ${e?.message ?? ''}`)) return { way: 'same' }; throw e; }
+  },
+  /** То, что показывает tasks/stats за одни сутки. Без day сегодняшние, только чтение. */
+  async stats({ day }) { if (day) shift(`${testDay(day)}T12:00:00Z`); return (await statsTask({ days: 1 }))[0]; },
   async chat({ key }) { await receive({ update: key, user: owner, chatId: owner, text: QUESTION }); return {}; },
   /** ID вычисляем так же, как сервис, ещё до отправки: иначе после обрыва уборка не нашла бы запись. */
   async idOf({ channel, key }) { return { id: (await hexText(`${channel}:${owner}:${key}`)).slice(0, 32) }; },
@@ -100,8 +143,9 @@ const steps = {
     await kv.set(`q:${id}`, await makeQuestion({ channel: 'app' }), TTL); const r = await solve(id); const seen = await result({ user: owner, id });
     return { ans: r.ans, neurons: r.log.neurons ?? null, state: seen.state, reason: seen.reason, sources: seen.sources?.length, units: await counter(key) };
   },
-  async clean({ ids, days }) {
-    const keys = [...ids.flatMap((id) => [`q:${id}`, `own:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`]), ...days.flatMap((d) => [`spent:${testDay(d)}`, questionKey(owner, Date.parse(`${testDay(d)}T12:00:00Z`))])];
+  async clean({ ids, days, tag }) {
+    const stats = []; let cursor; do { const page = await kv.entries({ prefix: 'stat:2001-', ...(cursor && { cursor }) }); stats.push(...page.entries.map(([key]) => key)); cursor = page.cursor; } while (cursor);
+    const keys = [accessKey(tag), ...stats, ...ids.flatMap((id) => [`q:${id}`, `own:${id}`, `ans:${id}`, `msg:${id}`, `delivery:${id}`, `log:${id}:first`, `log:${id}:answer`, `log:${id}:watch`, `rate:${id}`]), ...days.flatMap((d) => [`spent:${testDay(d)}`, questionKey(owner, Date.parse(`${testDay(d)}T12:00:00Z`))])];
     let gone = 0; for (let i = 0; i < keys.length; i += 20) gone += (await Promise.all(keys.slice(i, i + 20).map((k) => kv.delete(k)))).filter(Boolean).length;
     return { gone };
   },
