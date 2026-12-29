@@ -20,6 +20,14 @@ export function segments(text) {
   return out;
 }
 const inner = (code) => code.replace(/^`+|`+$/g, '');
+// Имена вида sendPhoto и chat_id. Одиночные слова не сверяем: это могут быть значения и примеры
+const namesIn = (text) => (text.match(/[A-Za-z_]\w*/g) ?? []).filter((x) => /[A-Za-z\d]_+[A-Za-z\d]|[a-z\d][A-Z]/.test(x));
+/** Имена в обратных кавычках, которых нет ни в одном из текстов known, не больше пяти. Регистр важен.
+ *  known: фрагменты, переданные модели, и вопрос. Настоящее имя не к месту так не найти. */
+export function unknownNames(text, known) {
+  const seen = new Set(known.flatMap(namesIn));
+  return [...new Set(segments(text).filter((s) => s.code).flatMap((s) => namesIn(inner(s.text))))].filter((x) => !seen.has(x)).slice(0, 5);
+}
 const words = (text) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const RULE = words(SYSTEM.split('\n').find((line) => line.startsWith('1.')));
 

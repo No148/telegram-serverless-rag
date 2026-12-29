@@ -45,7 +45,7 @@ let calls; let queued; let guards; let updates = 100; let update; let id; const 
 const ok = (text, finish = 'stop') => ({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text }, finish_reason: finish }], usage: { prompt_tokens: 100, completion_tokens: 10 } }) });
 const vector = (i) => ({ status: 200, text: async () => JSON.stringify({ success: true, result: { data: [[...vec(i)]] } }) }); const hang = () => new Promise(() => {}); const down = () => ({ status: 500, text: async () => '{}' });
 /** Модели и Telegram для одного вопроса. По умолчанию всё исправно. */
-function world({ embed = () => vector(299), model = () => ok('STATUS: answer\nUse `send_photo` [1].'), enqueue = async () => {}, api = () => {} } = {}) {
+function world({ embed = () => vector(299), model = () => ok('STATUS: answer\nUse `photo` [1].'), enqueue = async () => {}, api = () => {} } = {}) {
   kv.delete(questionKey(7, Date.now())); // независимый сценарий
   calls = []; queued = []; guards = []; Object.assign(state, { skip: 0, kvSet: null, kvAdd: null, kvGet: null, kvIncr: null, kvSwap: null, reads: null, hide: null, stale: null });
   state.fetch = async (url, o) => { calls.push(url.includes('/ai/run/') ? 'embed' : 'model'); return (url.includes('/ai/run/') ? embed : model)(JSON.parse(o.body), url); };
@@ -59,8 +59,8 @@ const sent = () => calls.filter(Array.isArray); const names = () => calls.map((c
 // Обычный путь: разделы сразу, задача до отправки, затем то же сообщение заменяется ответом
 world(); await write('Как отправить фото?'); assert.deepEqual(names(), ['embed', 'enqueue', 'enqueue', 'enqueue', 'sendMessage']); assert.deepEqual([last().chat_id, last().parse_mode, last().link_preview_options.is_disabled], [70, 'HTML', true]);
 assert.match(last().text, /^Нашёл разделы, готовлю короткий ответ…\n\[1\] <a href="https:\/\/core\.telegram\.org\/bots\/api#s149">Section 149<\/a>\n[^]*\[5\]/);
-await answerNow(); assert.deepEqual(names().slice(5), ['model', 'editMessageText']); assert.equal(last().message_id, 55); assert.equal(last().text, 'Use <code>send_photo</code> <a href="https://core.telegram.org/bots/api#s149">[1]</a>.\n\nИсточники:\n[1] <a href="https://core.telegram.org/bots/api#s149">Section 149</a>');
-{ const l = await log(); assert.equal(l.first.total >= l.first.send, true); assert.deepEqual([l.answer.way, l.answer.status, l.answer.cited], ['edit', 'answer', [1]]); assert.doesNotMatch(JSON.stringify(l), /фото|send_photo/); }
+await answerNow(); assert.deepEqual(names().slice(5), ['model', 'editMessageText']); assert.equal(last().message_id, 55); assert.equal(last().text, 'Use <code>photo</code> <a href="https://core.telegram.org/bots/api#s149">[1]</a>.\n\nИсточники:\n[1] <a href="https://core.telegram.org/bots/api#s149">Section 149</a>');
+{ const l = await log(); assert.equal(l.first.total >= l.first.send, true); assert.deepEqual([l.answer.way, l.answer.status, l.answer.cited], ['edit', 'answer', [1]]); assert.doesNotMatch(JSON.stringify(l), /фото|photo/); }
 // Модель получает тот же контекст и вопрос, что в эксперименте
 world({ model: (body) => { assert.match(body.model, /gemma-4-26b/); assert.match(body.messages[1].content, /^EXCERPTS\n\n\[1\]\nTypes > Section 149\nsend photo word298\nTypes > Section 149\nsend photo word299\n\n\[2\]/); assert.match(body.messages[1].content, /How\?\n\nReply in English\.$/); return ok('STATUS: answer part\nYes `[1]` [8].'); } });
 await write('How?'); await answerNow(); assert.match(last().text, /^Yes <a [^>]+>\[1\]<\/a>\.\n\nSources:\n\[1\] /);
@@ -108,10 +108,14 @@ world(); state.kvSet = (k) => { if (k.startsWith('log:')) throw new Error('kv');
 const until = async (ready) => { for (let i = 0; i < 2000 && !ready(); i++) await new Promise((r) => setTimeout(r, 1)); assert.ok(ready(), 'не дождались'); };
 const cutAt = async (ready) => { answerNow(); await until(ready); };
 const watchNow = async () => { const [[, input]] = guards.splice(0, 1); await watcher(input); }; const record = () => kv.get(`ans:${id}`); const done = () => kv.has(`delivery:${id}`); const models = () => names().filter((x) => x === 'model').length;
-const ANSWER = /^Use <code>send_photo/; const FAILED = /^Подготовить ответ не удалось[^]*\[5\] <a /;
+const ANSWER = /^Use <code>photo/; const FAILED = /^Подготовить ответ не удалось[^]*\[5\] <a /;
 
 // Ответ доставлен: обе проверки поставлены сразу и ничего не делают, итог остаётся в базе без разметки чата
-world(); await write('Как?'); assert.deepEqual(guards, [45, 300].map((delay) => ['watch', { id, after: delay }, { delay }])); await answerNow(); assert.deepEqual(record(), { status: 'answer', text: 'Use `send_photo` [1].', cited: [1] }); assert.deepEqual(kv.get(`delivery:${id}`), { way: 'edit' });
+world(); await write('Как?'); assert.deepEqual(guards, [45, 300].map((delay) => ['watch', { id, after: delay }, { delay }])); await answerNow(); assert.deepEqual(record(), { status: 'answer', text: 'Use `photo` [1].', cited: [1] }); assert.deepEqual(kv.get(`delivery:${id}`), { way: 'edit' });
+// Имени из ответа не было в тексте для модели: предупреждаем в чате, отдаём приложению, в журнал пишем только число
+{ const kept = { calls, queued, guards, id, update }; world({ model: () => ok('STATUS: answer\nUse `approveChat_join_request` or `send_photo` [1].') }); await write('What about send_photo?'); await answerNow();
+  assert.deepEqual(record().unknown, ['approveChat_join_request']); assert.match(last().text, /\n\n⚠️ Not in the text the model was given[^\n]*: <code>approveChat_join_request<\/code>\n\nSources:/);
+  const l = await log(); assert.equal(l.answer.unknown, 1); assert.doesNotMatch(JSON.stringify(l), /approve/); ({ calls, queued, guards, id, update } = kept); }
 { const n = calls.length; await watchNow(); assert.equal(calls.length, n); await task({ id }); assert.equal(calls.length, n); } // повтор задачи тоже ничего не делает
 // Задача потерялась до записи ответа: обещание заменяют разделы, опоздавшая задача модель не вызывает
 world(); await write('Как?'); { const [[, late]] = queued.splice(0); await watchNow(); assert.deepEqual([sent().at(-1)[0], last().message_id], ['editMessageText', 55]); assert.match(last().text, FAILED); const n = calls.length; await task(late); await watchNow(); assert.equal(calls.length, n); assert.equal(models(), 0); }
@@ -146,7 +150,7 @@ for (const times of [1, Infinity]) {
   world(); await write('Как?'); state.kvSet = down; await answerNow(); assert.match(last().text, ANSWER); state.kvSet = null; await watchNow(); assert.match(last().text, ANSWER); assert.ok(done()); assert.equal(models(), 1);
 }
 // Гонка: сторож успел раньше модели. Поздний ответ его решение не перезаписывает
-{ let open; const gate = new Promise((r) => { open = r; }); world({ model: async () => { await gate; return ok('STATUS: answer\nUse `send_photo` [1].'); } }); await write('Как?'); const running = answerNow(); await until(() => models() === 1); await watchNow(); assert.match(last().text, FAILED); const n = calls.length; open(); await running; assert.equal(calls.length, n); assert.equal((await log()).answer.way, 'done'); }
+{ let open; const gate = new Promise((r) => { open = r; }); world({ model: async () => { await gate; return ok('STATUS: answer\nUse `photo` [1].'); } }); await write('Как?'); const running = answerNow(); await until(() => models() === 1); await watchNow(); assert.match(last().text, FAILED); const n = calls.length; open(); await running; assert.equal(calls.length, n); assert.equal((await log()).answer.way, 'done'); }
 // Обратная гонка: сторож пришёл во время доставки и отправляет тот же ответ
 { let open; const gate = new Promise((r) => { open = r; }); let first = true; world({ api: async (m) => { if (m === 'editMessageText' && first) { first = false; await gate; } } }); await write('Как?'); const running = answerNow(); await until(() => !first); await watchNow(); open(); await running; const edits = sent().filter(([m]) => m === 'editMessageText'); assert.equal(edits.length, 2); assert.equal(edits[0][1].text, edits[1][1].text); assert.match(edits[0][1].text, ANSWER); }
 // Сторожа поставить не удалось: ответ не обещаем, но он придёт
@@ -531,7 +535,7 @@ console.log('Оценка и дневные счётчики: проверено
   const real = {
     'принят': () => fresh(), 'повтор отправки': async () => { const name = key(); await fresh('Как?', name); return app('Как?', name); },
     'поиск ещё идёт': async () => { const name = key(); world({ embed: hang }); app('Как?', name); await until(() => names().includes('embed')); return findKey(name); },
-    'ответ': () => settled(says('STATUS: answer\nДа [1] [2].')), 'ответ без источника': () => settled(says('STATUS: answer\nДа.')), 'поиск только по словам': () => settled({ embed: down, ...says('STATUS: answer\nYes [1].') }, 'send word42'),
+    'ответ': () => settled(says('STATUS: answer\nДа [1] [2].')), 'ответ без источника': () => settled(says('STATUS: answer\nДа.')), 'имя не найдено': () => settled(says('STATUS: answer\nВызовите `approveChat_join_request` [1].')), 'поиск только по словам': () => settled({ embed: down, ...says('STATUS: answer\nYes [1].') }, 'send word42'),
     'отказ': () => settled(says('STATUS: none\nНет [1].')), 'ничего не найдено': () => settled({ embed: down }, 'Как это?'),
     'лимит исчерпан': async () => { world(); setSpent(LIMIT); const r = await app('Как?', key()); await answerNow(); setSpent(0); return read(r.id); }, 'модель не ответила': () => settled({ model: down }), 'задача не поставлена': () => settled({ enqueue: async () => { throw new Error('INTERNAL'); } }),
     'обрыв': async () => { const r = await fresh(); await watchNow(); return read(r.id); },

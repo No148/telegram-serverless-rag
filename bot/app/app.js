@@ -59,12 +59,12 @@ const date = (at) => new Date(at).toLocaleString(state.lang === 'ru' ? 'ru-RU' :
 
 /** Содержимое карточки по ответу сервиса или снимку из истории. */
 function outcome(r, card) {
-  const s = r.sources ?? []; const used = s.filter((x) => r.cited?.includes(x.n)); const words = r.method === 'bm25' && s.length ? notice(t().words) : null;
+  const s = r.sources ?? []; const used = s.filter((x) => r.cited?.includes(x.n)); const words = r.method === 'bm25' && s.length ? notice(t().words) : null; const doubt = r.unknown?.length ? notice(t().unknown(r.unknown.join(', ')), 'alert') : null;
   switch (r.state) {
     case 'searching': return notice(t().searching, 'spinner');
     case 'waiting': return [s.length ? notice(t().waiting, 'spinner') : notice(t().searching, 'spinner'), words, s.length ? sections(t().found, s) : null];
-    case 'answer': return [words, reply(r.text, s, r.lang), used.length ? sections(t().sources, used) : [notice(t().uncited, 'alert'), sections(t().found, s)]];
-    case 'refusal': return [words, reply(r.text, s, r.lang), sections(t().near, s)];
+    case 'answer': return [words, reply(r.text, s, r.lang), doubt, used.length ? sections(t().sources, used) : [notice(t().uncited, 'alert'), sections(t().found, s)]];
+    case 'refusal': return [words, reply(r.text, s, r.lang), doubt, sections(t().near, s)];
     case 'empty': return el('div.reply', null, el('p', null, t().empty));
     case 'late': return [notice(t().late), button(t().check, () => recheck(card), 'retry'), s.length ? sections(t().found, s) : null];
     case 'unsent': return [notice(t().unsent, 'alert'), button(t().again, () => submit(card), 'retry')];
@@ -199,11 +199,11 @@ const cloud = createHistory({ cloud: (method, ...args) => app.CloudStorage[metho
 let cleared = 0; // сколько раз очищали историю: сохранение, начатое раньше очистки, отменяется
 async function store(card) {
   const turn = cleared; card.saved = 'saving'; card.done = true; pending.put(card);
-  const { id, at, question, state: kind, text, cited, sources, lang, method } = card.r; const used = kind === 'answer' && cited.length ? sources.filter((s) => cited.includes(s.n)) : sources;
+  const { id, at, question, state: kind, text, cited, unknown, sources, lang, method } = card.r; const used = kind === 'answer' && cited.length ? sources.filter((s) => cited.includes(s.n)) : sources;
   try {
     await ready(); // пока не знаем настройку, не сохраняем: историю могли отключить на другом устройстве
     if (turn !== cleared || !state.keep) { card.saved = turn !== cleared ? 'removed' : null; pending.drop(card.key); drawCard(card); return; }
-    card.name = await cloud.save({ id, at, question, state: kind, text, cited, sources: used, lang, method }); card.saved = 'saved'; card.star ??= false; pending.drop(card.key); addToList({ name: card.name, star: card.star, record: { id, at, question, state: kind, text, cited, sources: used, lang, method } });
+    card.name = await cloud.save({ id, at, question, state: kind, text, cited, ...(unknown && { unknown }), sources: used, lang, method }); card.saved = 'saved'; card.star ??= false; pending.drop(card.key); addToList({ name: card.name, star: card.star, record: { id, at, question, state: kind, text, cited, ...(unknown && { unknown }), sources: used, lang, method } });
   } catch (e) { card.saved = e.code === 'FULL' ? 'full' : 'failed'; } // ключ остаётся: после следующего открытия сохраним ещё раз
   drawCard(card);
 }

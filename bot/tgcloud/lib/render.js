@@ -18,7 +18,7 @@ const TEXT = {
     wait: 'Нашёл разделы, готовлю короткий ответ…',
     failed: 'Подготовить ответ не удалось. Подходящие разделы:',
     limited: 'Общий лимит ответов бота на сегодня исчерпан, он обновится в 00:00 UTC. Подходящие разделы:',
-    sources: 'Источники:', near: 'Похожие разделы, но ответа в них может не быть:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:',
+    sources: 'Источники:', near: 'Похожие разделы, но ответа в них может не быть:', unsourced: 'Модель не указала источник, проверьте ответ по разделам:', unknown: 'Этого нет в тексте, по которому отвечала модель, возможна ошибка:',
   },
   en: {
     start: 'Ask a question about the Telegram Bot API in English or Russian, and I will answer from the official docs with links to the sections.\n\nFirst I send the sections I found, then replace them with a short answer in a few seconds. I treat each question on its own.\n\nYour question goes to an external service, Cloudflare Workers AI, which runs the search and answer models. Do not send tokens or personal data. The model can be wrong, so check the answer against the link.\n\n• Up to 10 new questions a day, shared with the Mini App. The limit resets at 00:00 UTC.\n• The bot’s server keeps each question and answer for 24 hours.\n• Documentation: Bot API 10.5 as of December 28, 2026.\n\n' + `The bot runs on Telegram Serverless. Code and articles: ${REPO}\nWhat data the bot stores: ${REPO}/blob/main/PRIVACY.md`,
@@ -33,7 +33,7 @@ const TEXT = {
     wait: 'Found some sections, preparing a short answer…',
     failed: 'I could not prepare an answer. Sections that may help:',
     limited: 'The bot’s shared answer limit for today is used up. It resets at 00:00 UTC. Sections that may help:',
-    sources: 'Sources:', near: 'Similar sections, but they may not have the answer:', unsourced: 'The model gave no source, so check the answer against these sections:',
+    sources: 'Sources:', near: 'Similar sections, but they may not have the answer:', unsourced: 'The model gave no source, so check the answer against these sections:', unknown: 'Not in the text the model was given, so it may be wrong:',
   },
 };
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -61,11 +61,12 @@ const sections = (key) => (lang, sources, { semantic }) => join(!semantic && bot
 export const failed = sections('failed'); export const limited = sections('limited'); const wait = sections('wait');
 /** Первое сообщение: разделы. queued: будет ли готовиться ответ. */
 export const found = (lang, sources, { semantic, queued }) => (queued ? wait : failed)(lang, sources, { semantic });
-/** reply: итог с непустым текстом, поля как у parseReply. */
+/** reply: итог с непустым текстом, поля как у parseReply. unknown: имена, которых не было в тексте для модели. */
 export function answer(lang, reply, sources) {
   const t = TEXT[lang]; const used = sources.filter((s) => reply.cited.includes(s.n));
   const list = reply.status === 'none' ? listOf(t.near, sources) : used.length ? listOf(t.sources, used) : listOf(t.unsourced, sources);
-  return join({ html: markup(reply.text, sources), plain: reply.text }, list);
+  const doubt = reply.unknown?.length > 0 && { html: `⚠️ ${escape(t.unknown)} ${reply.unknown.map((x) => `<code>${escape(x)}</code>`).join(', ')}`, plain: `⚠️ ${t.unknown} ${reply.unknown.join(', ')}` };
+  return join({ html: markup(reply.text, sources), plain: reply.text }, doubt, list);
 }
 /** Итог вопроса для чата. ans: запись ans:<id>. Прежняя версия хранила в ней готовые html и plain. */
 export function final({ lang, sources, method }, ans) {

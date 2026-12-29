@@ -7,7 +7,7 @@ import { now, withDeadline } from './clock.js';
 import { embedQuestion, generate } from './cloudflare.js';
 import { SECTIONS, buildContext } from './context.js';
 import { replyLanguage } from './llm_request.js';
-import { parseReply } from './reply.js';
+import { parseReply, unknownNames } from './reply.js';
 import { takeQuestion } from './budget.js';
 import { DEPTH, fuseSections } from './rrf.js';
 import { activeVersion, chunksFor, dense, lexical } from './search.js';
@@ -37,13 +37,14 @@ const idOf = async ({ user, channel, key }) => (await hexText(`${channel}:${user
 const validKey = ({ channel, key }) => CHANNELS.includes(channel) && typeof key === 'string' && KEY.test(key);
 
 /** Что видит клиент. Состояния: waiting, answer, refusal (в разделах нет ответа), empty (ничего не найдено), failed.
- *  Номера [n] в тексте и в cited указывают на sources. Пустой cited у answer: модель не назвала источник. */
+ *  Номера [n] в тексте и в cited указывают на sources. Пустой cited у answer: модель не назвала источник.
+ *  unknown: имена из ответа, которых не было в тексте для модели. Если таких нет, нет и поля. */
 export function view(id, q, ans) {
   const sources = (q.sources ?? []).map(({ n, title, url }) => ({ n, title, url }));
   const is = (state, more) => ({ id, state, ...more, question: q.question, lang: q.lang, method: q.method ?? null, ver: q.ver, at: q.at, expires: q.expires, sources });
   if (ans?.status === 'failed') return is('failed', { reason: ans.reason });
   if (q.sources && !sources.length) return is('empty');
-  if (ans && q.sources) return is(ans.status === 'none' ? 'refusal' : 'answer', { text: ans.text, cited: ans.cited });
+  if (ans && q.sources) return is(ans.status === 'none' ? 'refusal' : 'answer', { text: ans.text, cited: ans.cited, ...(ans.unknown && { unknown: ans.unknown }) });
   return is('waiting');
 }
 const overdue = (q, time) => time > q.at + (q.sources ? ANSWER_LOST_MS : SEARCH_LOST_MS);
@@ -135,15 +136,16 @@ export async function solve(id) {
   if (await decision(id).catch(() => null)) return null; // задача опоздала, итог уже есть: модель не вызываем
   const log = { at: q.at, channel: q.channel, wait: start - q.at };
   const work = async () => {
-    const r = await generate(q.question, buildContext(q.list, await chunksFor(q.ver, q.list.slice(0, SECTIONS))), q.lang);
+    const context = buildContext(q.list, await chunksFor(q.ver, q.list.slice(0, SECTIONS))); const r = await generate(q.question, context, q.lang);
     Object.assign(log, { neurons: r.neurons, output: r.output, finish: r.finish });
     const reply = parseReply(r.text, q.sources.length);
     if (r.finish !== 'stop' || !reply.text) throw Object.assign(new Error('ответ пустой или оборван'), { code: 'EMPTY_REPLY' });
-    return reply;
+    const unknown = unknownNames(reply.text, [q.question, ...context.map((s) => s.text)]);
+    return { status: reply.status, text: reply.text, cited: reply.cited, dropped: reply.dropped, ...(unknown.length && { unknown }) };
   };
   const g = await withDeadline(work(), MODEL_MS); log.model = (await now()) - start;
-  if (g.value) Object.assign(log, { status: g.value.status, cited: g.value.cited, dropped: g.value.dropped }); else log.error = g.timeout ? 'тайм-аут' : brief(g.error);
-  const mine = g.value ? { status: g.value.status, text: g.value.text, cited: g.value.cited } : failed(g.error?.limited ? 'limit' : 'model');
+  if (g.value) Object.assign(log, { status: g.value.status, cited: g.value.cited, dropped: g.value.dropped, unknown: g.value.unknown?.length ?? 0 }); else log.error = g.timeout ? 'тайм-аут' : brief(g.error);
+  const mine = g.value ? { status: g.value.status, text: g.value.text, cited: g.value.cited, ...(g.value.unknown && { unknown: g.value.unknown }) } : failed(g.error?.limited ? 'limit' : 'model');
   try { const { ans, own } = await decide(id, q, mine, start + RECORD_MS); return { q, ans, own, log }; }
   catch (e) { log.recordError = brief(e); return { q, ans: null, own: false, log }; }
 }

@@ -210,6 +210,58 @@
    }
   },
   {
+   "name": "имя не найдено",
+   "call": "result",
+   "note": "Имени из unknown не было в тексте для модели. Показать ответ и предупреждение. Без таких имён поля нет",
+   "input": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710"
+   },
+   "result": {
+    "id": "3f1c0a9be27d45518c6f0d2ab94e7710",
+    "state": "answer",
+    "text": "Вызовите `approveChat_join_request` [1].",
+    "cited": [
+     1
+    ],
+    "unknown": [
+     "approveChat_join_request"
+    ],
+    "question": "Фото весит 8 МБ. Получится ли отправить его ссылкой?",
+    "lang": "ru",
+    "method": "rrf",
+    "ver": 1,
+    "at": 1798344000000,
+    "expires": 1798430400000,
+    "sources": [
+     {
+      "n": 1,
+      "title": "Sending files",
+      "url": "https://core.telegram.org/bots/api#sending-files"
+     },
+     {
+      "n": 2,
+      "title": "sendPhoto",
+      "url": "https://core.telegram.org/bots/api#sendphoto"
+     },
+     {
+      "n": 3,
+      "title": "InputMediaPhoto",
+      "url": "https://core.telegram.org/bots/api#inputmediaphoto"
+     },
+     {
+      "n": 4,
+      "title": "sendDocument",
+      "url": "https://core.telegram.org/bots/api#senddocument"
+     },
+     {
+      "n": 5,
+      "title": "PhotoSize",
+      "url": "https://core.telegram.org/bots/api#photosize"
+     }
+    ]
+   }
+  },
+  {
    "name": "поиск только по словам",
    "call": "result",
    "note": "method bm25: поиск по смыслу был недоступен. Разделов может быть меньше пяти",
